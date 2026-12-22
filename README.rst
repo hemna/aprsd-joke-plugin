@@ -36,11 +36,11 @@ APRSD Joke Plugin
 Features
 --------
 
-* Get random jokes from the `v2.jokeapi.dev` API
+* Get random jokes from a bundled local dataset (no network request)
 * Support for multiple languages (English, German, Spanish, French, Portuguese)
 * Multiple joke categories (Any, Misc, Programming, Dark, Pun, Spooky)
 * Case-insensitive language and category parameters
-* Automatic filtering of explicit content
+* Bundled data excludes racist, sexist, and explicit jokes
 
 
 Requirements
@@ -48,7 +48,9 @@ Requirements
 
 * `aprsd >= 4.2.0`
 * A running APRSD instance
-* Internet connection to access the joke API
+
+Jokes are bundled in `aprsd_joke_plugin/data/jokes.sqlite3` and are no longer
+fetched from `v2.jokeapi.dev`.
 
 
 Installation
@@ -246,12 +248,13 @@ The plugin:
    1. Responds to messages starting with ``j`` or ``J``
    2. Parses optional language (``l=``) and category (``c=``) parameters
    3. Validates the language and category against allowed values
-   4. Fetches a joke from the `v2.jokeapi.dev` API
+   4. Picks a random matching joke from the bundled SQLite database
    5. Returns the joke formatted for APRS message limits (67 characters per line)
-   6. Automatically filters explicit content
 
-The plugin uses the `v2.jokeapi.dev` API. You can find more information about the API
-at https://v2.jokeapi.dev/
+The bundled database is generated from JokeAPI-v2 data at a pinned reference
+and filtered to remove racist, sexist, and explicit entries. It is no longer
+fetched from ``v2.jokeapi.dev`` at runtime. See
+``aprsd_joke_plugin/data/SOURCES.md`` and ``tools/build_dataset.py``.
 
 Verifying It's Working
 ----------------------
