@@ -1,4 +1,7 @@
 import logging
+import os
+import random
+import sqlite3
 import textwrap
 
 import requests
@@ -11,12 +14,11 @@ from aprsd_joke_plugin import conf  # noqa
 
 CONF = cfg.CONF
 LOG = logging.getLogger("APRSD")
+DB_PATH = os.path.join(os.path.dirname(__file__), "data", "jokes.sqlite3")
 
 
 class JokeAPIPlugin(plugin.APRSDRegexCommandPluginBase):
-    """Plugin that makes use of v2.jokeapi.dev to get a joke.
-
-    You can find the API documentation here: https://v2.jokeapi.dev/
+    """Plugin that gets a joke from the bundled, filtered joke database.
 
     By default this will get a random joke in English from any category.
 
@@ -100,11 +102,53 @@ class JokeAPIPlugin(plugin.APRSDRegexCommandPluginBase):
         ]
         return help_lines
 
-    def get_joke(self, language: str, category: str) -> str:
-        """Get a joke from the joke API."""
-        url = f"https://v2.jokeapi.dev/joke/{category}?lang={language}&blacklistFlags=explicit"
-        response = requests.get(url)
-        return response.json()
+    def _get_connection(self):
+        connection = getattr(self, "_db_connection", None)
+        if connection is None:
+            connection = sqlite3.connect(DB_PATH)
+            connection.row_factory = sqlite3.Row
+            self._db_connection = connection
+        return connection
+
+    def _get_joke_ids(self, language: str, category: str):
+        cache = getattr(self, "_joke_id_cache", None)
+        if cache is None:
+            cache = self._joke_id_cache = {}
+        key = (language, category)
+        if key in cache:
+            return cache[key]
+        connection = self._get_connection()
+        if category == "Any":
+            categories = [
+                row[0]
+                for row in connection.execute(
+                    "SELECT DISTINCT category FROM jokes WHERE language = ?",
+                    (language,),
+                )
+            ]
+            ids = []
+            for present_category in categories:
+                ids.extend(self._get_joke_ids(language, present_category))
+        else:
+            ids = [
+                row[0]
+                for row in connection.execute(
+                    "SELECT id FROM jokes WHERE language = ? AND category = ?",
+                    (language, category),
+                )
+            ]
+        cache[key] = ids
+        return ids
+
+    def get_joke(self, language: str, category: str) -> dict:
+        """Get a random matching joke from the bundled database."""
+        ids = self._get_joke_ids(language, category)
+        if not ids:
+            return None
+        row = self._get_connection().execute(
+            "SELECT * FROM jokes WHERE id = ?", (random.choice(ids),)
+        ).fetchone()
+        return dict(row) if row else None
 
     @trace.trace
     def process(self, packet: packets.core.Packet):
