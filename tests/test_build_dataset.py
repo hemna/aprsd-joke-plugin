@@ -146,6 +146,28 @@ def test_screen_rejects_flagged_and_keeps_clean_entries():
     assert build_dataset.screen_text(
         "Tu connais le cri du spermatozoïde?"
     ).startswith("content:")
+    for flagged in (
+        "He left a deposit of semen on the counter.",
+        "She offered a free blow job after lunch.",
+        "The gangbang story was too long for the party.",
+        "A MILF joke from the next door neighbor.",
+        "My anime hentai collection is upstairs.",
+        "The necrophilia documentary aired last night.",
+        "The bukkake scene was cut from the film.",
+        "Une branlette dans le train, vraiment ?",
+        "Un paedophile et un rapist entrent dans un bar.",
+        "El pene del presidente era la noticia.",
+        "Foreplay is just a fancy word for warm-up.",
+        "She was aroused by the smell of fresh bread.",
+        "He woke up with a boner at the worst time.",
+        "Qu'est-ce qu'un Noir avec un bâton dans l'cul?",
+        "Regarde les seins de la statue.",
+        "Manger le zizi de mon papa.",
+        "On s'encule dans la voiture.",
+        "Las actitudes sexuales cambiaron con los años.",
+        "Des blagues sexuelles au bureau.",
+    ):
+        assert build_dataset.screen_text(flagged).startswith("content:"), flagged
     assert build_dataset.screen_text("word " * 100) == "too-long"
     assert build_dataset.screen_text("why") == "ambiguous-too-short"
     assert build_dataset.screen_text("") == "empty"
