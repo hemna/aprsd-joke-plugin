@@ -2,9 +2,13 @@
 
 """Tests for `aprsd_joke_plugin` package."""
 
+import importlib.util
+import io
 import json
+import os
 import sqlite3
 import sys
+import tarfile
 import textwrap
 import types
 from types import SimpleNamespace
@@ -252,3 +256,174 @@ def test_process_empty_result_returns_real_reply(monkeypatch):
     result = plugin.process(SimpleNamespace(message_text="j l=de c=dark"))
     assert result == "No jokes available for language 'de' and category 'Dark'."
     assert result != "some reply message"
+
+
+def test_get_joke_returns_none_for_missing_data():
+    plugin = JokeAPIPlugin()
+    assert plugin.get_joke("de", "Dark") is None
+    assert plugin.get_joke("zz", "Any") is None
+
+
+def test_process_no_jokes_against_bundled_database():
+    plugin = JokeAPIPlugin()
+    plugin.enabled = True
+    result = plugin.process(SimpleNamespace(message_text="j l=de c=dark"))
+    assert result == "No jokes available for language 'de' and category 'Dark'."
+
+
+def _load_build_dataset():
+    path = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        "tools",
+        "build_dataset.py",
+    )
+    spec = importlib.util.spec_from_file_location("build_dataset", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _archive_bytes(jokes_by_language):
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        for language in ("de", "en", "es", "fr", "pt"):
+            data = json.dumps(
+                {"jokes": jokes_by_language.get(language, [])}
+            ).encode()
+            info = tarfile.TarInfo(
+                f"JokeAPI-v2-abc/data/jokes/jokes-{language}.json"
+            )
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
+def test_build_dataset_filters_dedupes_and_writes_schema(tmp_path):
+    build_dataset = _load_build_dataset()
+    jokes = {
+        "en": [
+            {
+                "id": 1,
+                "category": "Misc",
+                "type": "single",
+                "joke": "Hello world",
+                "flags": {"racist": False, "sexist": False, "explicit": False},
+            },
+            {
+                "id": 2,
+                "category": "Misc",
+                "type": "single",
+                "joke": "Racist joke",
+                "flags": {"racist": True},
+            },
+            {
+                "id": 3,
+                "category": "Misc",
+                "type": "single",
+                "joke": "Sexist joke",
+                "flags": {"sexist": True},
+            },
+            {
+                "id": 4,
+                "category": "Misc",
+                "type": "single",
+                "joke": "Explicit joke",
+                "flags": {"explicit": True},
+            },
+            {
+                "id": 5,
+                "category": "NotAllowed",
+                "type": "single",
+                "joke": "Bad category",
+                "flags": {},
+            },
+            {
+                "id": 6,
+                "category": "Programming",
+                "type": "twopart",
+                "setup": "Why?",
+                "delivery": "Because.",
+                "flags": {},
+            },
+            {
+                "id": 7,
+                "category": "Misc",
+                "type": "single",
+                "joke": "  HELLO   world ",
+                "flags": {},
+            },
+        ],
+        "de": [
+            {
+                "id": 8,
+                "category": "Misc",
+                "type": "single",
+                "joke": "Hallo Welt",
+                "flags": {},
+            }
+        ],
+    }
+    output = tmp_path / "nested" / "jokes.sqlite3"
+    count = build_dataset.build_database(output, _archive_bytes(jokes))
+    assert count == 3
+
+    connection = sqlite3.connect(output)
+    try:
+        columns = [row[1] for row in connection.execute("PRAGMA table_info(jokes)")]
+        assert columns == [
+            "id",
+            "language",
+            "category",
+            "type",
+            "joke",
+            "setup",
+            "delivery",
+            "flags",
+            "source",
+            "source_id",
+        ]
+        index_columns = []
+        for index in connection.execute("PRAGMA index_list(jokes)"):
+            index_columns.append(
+                [
+                    row[2]
+                    for row in connection.execute(
+                        f"PRAGMA index_info('{index[1]}')"
+                    )
+                ]
+            )
+        assert ["language", "category"] in index_columns
+
+        rows = connection.execute(
+            "SELECT language, category, type, joke, setup, delivery, flags, "
+            "source, source_id FROM jokes ORDER BY id"
+        ).fetchall()
+        assert len(rows) == 3
+        assert rows[0][0:2] == ("de", "Misc")
+        assert rows[1] == (
+            "en",
+            "Misc",
+            "single",
+            "Hello world",
+            None,
+            None,
+            json.dumps(
+                {"racist": False, "sexist": False, "explicit": False},
+                sort_keys=True,
+            ),
+            "jokeapi-v2",
+            "1",
+        )
+        assert rows[2] == (
+            "en",
+            "Programming",
+            "twopart",
+            None,
+            "Why?",
+            "Because.",
+            "{}",
+            "jokeapi-v2",
+            "6",
+        )
+    finally:
+        connection.close()
