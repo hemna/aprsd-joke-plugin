@@ -48,6 +48,9 @@ def _sqlite_bytes(rows):
 
 def test_screen_rejects_flagged_and_keeps_clean_entries():
     assert build_dataset.screen_text("A perfectly clean joke about cats.") is None
+    assert build_dataset.screen_text(
+        "Por que a professora entrou na sala usando óculos?"
+    ) is None
     assert build_dataset.screen_text("This is a racist slur joke.") == "content:racist"
     assert build_dataset.screen_text("A sexual joke").startswith("content:")
     assert build_dataset.screen_text("I was jerking off peacefully.").startswith("content:")
@@ -174,6 +177,16 @@ def test_screen_rejects_flagged_and_keeps_clean_entries():
         "Quel est le plus gros dilemme pour un juif?",
         "Quelle est la différence entre un livre et un arabe?",
         "Gab es in Ihrer Familie jemals Fälle von Inzest?",
+        "¿Cuántos bebés caben en una licuadora? No sé, es difícil contar mientras me masturbo.",
+        "Por que as surdas-mudas se masturbam apenas com uma mão?",
+        "Chuck Norris ne se masturbe jamais.",
+        "Que el terrorista no se mete en tu culo.",
+        "Muslim women are horrible competitors.",
+        "Qu'est-ce qu'une piscine remplie d'handicapés?",
+        "Qu'est-ce que des handicapés au hammam?",
+        "Was soll man einem Arschloch denn sonst schenken?",
+        "Como os portugueses tiram leite de vaca? Um português segura as tetas.",
+        "Tem um saco mole e um pau duro? Coador de café de pano.",
     ):
         assert build_dataset.screen_text(flagged).startswith("content:"), flagged
     assert build_dataset.screen_text("word " * 100) == "too-long"
