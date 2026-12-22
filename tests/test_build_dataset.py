@@ -54,6 +54,17 @@ def test_screen_rejects_flagged_and_keeps_clean_entries():
     assert build_dataset.screen_text("I had a terrible orgy the other day.").startswith("content:")
     assert build_dataset.screen_text("What do you call a hooker's fart?").startswith("content:")
     assert build_dataset.screen_text("Why doesn't Barbie ever get pregnant?").startswith("content:")
+    assert build_dataset.screen_text(
+        "Quel est le point commun entre une étoile et le clitoris ?"
+    ).startswith("content:")
+    assert build_dataset.screen_text("Le 69, c'est le nez dans l'anus.").startswith("content:")
+    assert build_dataset.screen_text("I entered the local erection contest today.").startswith("content:")
+    assert build_dataset.screen_text("My girlfriend has a really weird fetish.").startswith("content:")
+    assert build_dataset.screen_text("I found our bondage gear in the closet.").startswith("content:")
+    assert build_dataset.screen_text("I got lost at the last BDSM party.").startswith("content:")
+    assert build_dataset.screen_text("A man forgot his appointment at the sperm bank.").startswith("content:")
+    assert build_dataset.screen_text("I'm looking for pornographic dolphin content.").startswith("content:")
+    assert build_dataset.screen_text("Asked my dad to turn on the sexy lamp.").startswith("content:")
     assert build_dataset.screen_text("word " * 100) == "too-long"
     assert build_dataset.screen_text("why") == "ambiguous-too-short"
     assert build_dataset.screen_text("") == "empty"
