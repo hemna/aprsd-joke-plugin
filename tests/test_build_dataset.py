@@ -119,6 +119,33 @@ def test_screen_rejects_flagged_and_keeps_clean_entries():
     assert build_dataset.screen_text(
         "Something a woman does while a guy is screwing her."
     ).startswith("content:")
+    assert build_dataset.screen_text(
+        "I had my vibrator ready to go to treat myself."
+    ).startswith("content:")
+    assert build_dataset.screen_text(
+        "My friend dadjoked me while sexting."
+    ).startswith("content:")
+    assert build_dataset.screen_text(
+        "Why was the scrotum sent to a mental hospital?"
+    ).startswith("content:")
+    assert build_dataset.screen_text(
+        "I told my wife we could still have a threesome."
+    ).startswith("content:")
+    assert build_dataset.screen_text(
+        "Which animal has the biggest breasts?"
+    ).startswith("content:")
+    assert build_dataset.screen_text(
+        "Her parents told her bestiality is forbidden."
+    ).startswith("content:")
+    assert build_dataset.screen_text(
+        "Quelle est la tarte préférée des putes?"
+    ).startswith("content:")
+    assert build_dataset.screen_text(
+        "Tiens, ça sent le sperme ?"
+    ).startswith("content:")
+    assert build_dataset.screen_text(
+        "Tu connais le cri du spermatozoïde?"
+    ).startswith("content:")
     assert build_dataset.screen_text("word " * 100) == "too-long"
     assert build_dataset.screen_text("why") == "ambiguous-too-short"
     assert build_dataset.screen_text("") == "empty"
