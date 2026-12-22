@@ -11,6 +11,7 @@ import argparse
 import ast
 import csv
 import gzip
+import html
 import io
 import json
 import os
@@ -121,8 +122,33 @@ SCREEN_PATTERNS = [
     r"\bhuren\b",
     r"\bvergewaltig(?:t|ung|en)?\b",
     r"\bschei(?:ße|ssen?)\b",
+    r"\bjerking\b",
+    r"\bjerk(?:s|ed|ing)?\s+off\b",
+    r"\borg(?:y|ies)\b",
+    r"\bhooker(?:s)?\b",
+    r"\bprosti(?:tute|tutes|tution|toot)?\b",
+    r"\berotic(?:a|ally)?\b",
+    r"\bincest\b",
+    r"\btesticl(?:e|es)\b",
+    r"\bboob(?:s|ies|y)?\b",
+    r"\bvirginit(?:y|ies)\b",
+    r"\bhomosexual(?:s|ity)?\b",
+    r"\bpregnant\b",
 ]
 SCREEN_RE = re.compile("|".join(SCREEN_PATTERNS), re.IGNORECASE)
+MAX_JOKE_LENGTH = 300
+
+
+def clean_text(text):
+    """Decode HTML entities and strip markup from source text."""
+    if not isinstance(text, str):
+        return text
+    previous = None
+    while text != previous:
+        previous = text
+        text = html.unescape(text)
+    text = re.sub(r"<[^>]+>", " ", text)
+    return " ".join(text.split())
 
 
 def normalize_text(text):
@@ -172,6 +198,8 @@ def screen_text(text):
         return f"content:{match.group(0).lower()}"
     if "<START>" in text or "[QUESTION]" in text:
         return "malformed"
+    if len(text) > MAX_JOKE_LENGTH:
+        return "too-long"
     words = re.findall(r"\w+", text)
     if len(words) < 2:
         return "ambiguous-too-short"
@@ -303,11 +331,16 @@ def parse_blagues(raw):
                          reject_reason="malformed")
 
 
+def _csv_reader(raw):
+    stream = io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8-sig", newline="")
+    return csv.DictReader(stream)
+
+
 def parse_charadas_sqlite(raw):
     handle, path = tempfile.mkstemp(suffix=".sqlite3")
     try:
-        os.write(handle, raw)
-        os.close(handle)
+        with os.fdopen(handle, "wb") as output:
+            output.write(raw)
         connection = sqlite3.connect(path)
         try:
             rows = connection.execute(
@@ -338,7 +371,7 @@ KEV_RE = re.compile(
 
 
 def parse_kevmansilla(raw):
-    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+    reader = _csv_reader(raw)
     for index, row in enumerate(reader):
         text = row.get("joke") or ""
         match = KEV_RE.search(text)
@@ -434,7 +467,7 @@ def parse_witz(raw):
 
 def parse_shuttie_dadjokes(files):
     for filename, raw in files.items():
-        reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+        reader = _csv_reader(raw)
         for index, row in enumerate(reader):
             yield _entry(
                 "en", "Misc", "twopart", f"{filename}:{index}",
@@ -533,7 +566,7 @@ def parse_khatri(raw):
 
 
 def parse_sbose(raw):
-    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+    reader = _csv_reader(raw)
     for index, row in enumerate(reader):
         yield _entry("en", "Misc", "single", row.get("Unnamed: 0", index),
                      joke=row.get("joke"))
@@ -554,7 +587,7 @@ def parse_reddit_dadjokes(raw):
 
 
 def parse_ysharma(raw):
-    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+    reader = _csv_reader(raw)
     for index, row in enumerate(reader):
         yield _entry("en", "Misc", "single", row.get("ID", index),
                      joke=row.get("Joke"))
@@ -580,13 +613,13 @@ def parse_funny_data(raw):
         raise RuntimeError(
             "pyarrow is required to parse SajilAwale/FunnyData classified_data.parquet"
         ) from exc
-    table = parquet.read_table(io.BytesIO(raw))
-    rows = table.to_pylist()
-    yield from funny_data_rows(rows)
+    parquet_file = parquet.ParquetFile(io.BytesIO(raw))
+    for batch in parquet_file.iter_batches():
+        yield from funny_data_rows(batch.to_pylist())
 
 
 def parse_socialgrep(raw):
-    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+    reader = _csv_reader(raw)
     for index, row in enumerate(reader):
         source_id = row.get("id") or index
         if (row.get("type") != "post"
@@ -608,7 +641,7 @@ RAPIDATA_LANGUAGES = {"ENGLISH": "en", "PORTUGUESE": "pt"}
 
 
 def parse_rapidata(raw):
-    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+    reader = _csv_reader(raw)
     for index, row in enumerate(reader):
         language = RAPIDATA_LANGUAGES.get((row.get("language") or "").strip().upper())
         source_id = row.get("id") or index
@@ -775,8 +808,6 @@ def selected_sources(sources, include_large):
         return [
             "jokeapi-v2"
         ] + [s.name for s in SOURCES if s.tier == 1 or include_large]
-    if isinstance(sources, str):
-        sources = [part.strip() for part in sources.split(",") if part.strip()]
     names = list(sources)
     valid = {"jokeapi-v2"} | set(SOURCE_BY_NAME)
     unknown = [name for name in names if name not in valid]
@@ -816,17 +847,27 @@ def write_report(report, path):
         handle.write("\n".join(lines) + "\n")
 
 
+INSERT_SQL = """
+    INSERT INTO jokes (
+        language, category, type, joke, setup, delivery,
+        flags, source, source_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+"""
+
+
 def build_database(output_path, archive_bytes=None, include_large=False,
                    sources=None, fetcher=None, report_path=None):
     fetcher = fetcher or _tool_fetched
     chosen = selected_sources(sources, include_large)
-    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
-    if os.path.exists(output_path):
-        os.remove(output_path)
+    output_dir = os.path.dirname(os.path.abspath(output_path))
+    os.makedirs(output_dir, exist_ok=True)
+    handle, tmp_path = tempfile.mkstemp(suffix=".sqlite3", dir=output_dir)
+    os.close(handle)
 
-    connection = sqlite3.connect(output_path)
+    connection = None
     report = {"total_kept": 0, "sources": []}
     try:
+        connection = sqlite3.connect(tmp_path)
         connection.execute(
             """
             CREATE TABLE jokes (
@@ -848,7 +889,8 @@ def build_database(output_path, archive_bytes=None, include_large=False,
         )
 
         seen = set()
-        rows = []
+        batch = []
+        total_kept = 0
         for name in chosen:
             stats = {
                 "name": name, "fetched": 0, "kept": 0, "rejected": 0,
@@ -863,6 +905,9 @@ def build_database(output_path, archive_bytes=None, include_large=False,
 
             for entry in entries:
                 stats["fetched"] += 1
+                for field in ("joke", "setup", "delivery"):
+                    if entry.get(field) is not None:
+                        entry[field] = clean_text(entry[field])
                 reason = entry.get("reject_reason")
                 if not reason:
                     reason = validate_entry(entry)
@@ -880,10 +925,11 @@ def build_database(output_path, archive_bytes=None, include_large=False,
                     continue
                 seen.add(key)
                 stats["kept"] += 1
+                total_kept += 1
                 stats["categories"][entry["category"]] = (
                     stats["categories"].get(entry["category"], 0) + 1
                 )
-                rows.append(
+                batch.append(
                     (
                         entry["language"],
                         entry["category"],
@@ -896,23 +942,25 @@ def build_database(output_path, archive_bytes=None, include_large=False,
                         entry.get("source_id"),
                     )
                 )
+                if len(batch) >= 1000:
+                    connection.executemany(INSERT_SQL, batch)
+                    batch.clear()
 
-        connection.executemany(
-            """
-            INSERT INTO jokes (
-                language, category, type, joke, setup, delivery,
-                flags, source, source_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            rows,
-        )
+        if batch:
+            connection.executemany(INSERT_SQL, batch)
         connection.commit()
-        report["total_kept"] = len(rows)
+        connection.close()
+        connection = None
+        os.replace(tmp_path, output_path)
+        report["total_kept"] = total_kept
         if report_path:
             write_report(report, report_path)
-        return len(rows)
+        return total_kept
     finally:
-        connection.close()
+        if connection is not None:
+            connection.close()
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
 
 
 def download_archive(url=ARCHIVE_URL):

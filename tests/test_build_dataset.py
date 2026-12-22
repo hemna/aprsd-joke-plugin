@@ -50,6 +50,11 @@ def test_screen_rejects_flagged_and_keeps_clean_entries():
     assert build_dataset.screen_text("A perfectly clean joke about cats.") is None
     assert build_dataset.screen_text("This is a racist slur joke.") == "content:racist"
     assert build_dataset.screen_text("A sexual joke").startswith("content:")
+    assert build_dataset.screen_text("I was jerking off peacefully.").startswith("content:")
+    assert build_dataset.screen_text("I had a terrible orgy the other day.").startswith("content:")
+    assert build_dataset.screen_text("What do you call a hooker's fart?").startswith("content:")
+    assert build_dataset.screen_text("Why doesn't Barbie ever get pregnant?").startswith("content:")
+    assert build_dataset.screen_text("word " * 100) == "too-long"
     assert build_dataset.screen_text("why") == "ambiguous-too-short"
     assert build_dataset.screen_text("") == "empty"
     assert build_dataset.validate_entry(
@@ -326,6 +331,52 @@ def test_build_database_dedupes_screens_reports_and_attributes(tmp_path):
     all_categories = {row[1] for row in rows}
     assert "Any" not in all_categories
     assert all_categories <= build_dataset.ALLOWED_CATEGORIES
+
+
+def test_build_database_cleans_html_and_preserves_output_on_failure(tmp_path):
+    official = json.dumps(
+        [
+            {"type": "general", "setup": "Why <code>return</code>?", "punchline": "Because &amp;#x200B;true."},
+        ]
+    ).encode()
+
+    def fetcher(url):
+        return official
+
+    output = tmp_path / "jokes.sqlite3"
+    output.write_bytes(b"previous")
+    count = build_dataset.build_database(
+        output, sources=["official_joke_api"], fetcher=fetcher
+    )
+    assert count == 1
+    connection = sqlite3.connect(output)
+    try:
+        setup, delivery = connection.execute(
+            "SELECT setup, delivery FROM jokes"
+        ).fetchone()
+    finally:
+        connection.close()
+    assert "<code>" not in setup
+    assert "return" in setup
+    assert "&amp;" not in delivery
+
+    def failing_fetcher(url):
+        raise RuntimeError("network down")
+
+    try:
+        build_dataset.build_database(
+            output, sources=["official_joke_api"], fetcher=failing_fetcher
+        )
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("expected RuntimeError")
+    connection = sqlite3.connect(output)
+    try:
+        count = connection.execute("SELECT count(*) FROM jokes").fetchone()[0]
+    finally:
+        connection.close()
+    assert count == 1
 
 
 def test_sources_attribution_and_license_files():

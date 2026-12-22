@@ -251,9 +251,9 @@ The plugin:
    4. Picks a random matching joke from the bundled SQLite database
    5. Returns the joke formatted for APRS message limits (67 characters per line)
 
-The bundled database is generated from JokeAPI-v2 data at a pinned reference
-and filtered to remove racist, sexist, and explicit entries. It is no longer
-fetched from ``v2.jokeapi.dev`` at runtime. See
+The bundled database is generated from JokeAPI-v2 plus pinned permissive
+supplement sources, and filtered to remove racist, sexist, and explicit
+entries. It is no longer fetched from ``v2.jokeapi.dev`` at runtime. See
 ``aprsd_joke_plugin/data/SOURCES.md`` and ``tools/build_dataset.py``.
 
 Verifying It's Working
