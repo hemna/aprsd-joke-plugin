@@ -26,7 +26,7 @@ PINNED_REF = "22d68e787b4f5c18d779b57383216e004d92305a"
 ARCHIVE_URL = f"{SOURCE_URL}/archive/{PINNED_REF}.tar.gz"
 LANGUAGES = ("de", "en", "es", "fr", "pt")
 ALLOWED_CATEGORIES = {"Misc", "Programming", "Dark", "Pun", "Spooky"}
-EXCLUDED_FLAGS = ("racist", "sexist", "explicit")
+EXCLUDED_FLAGS = ("racist", "sexist", "explicit", "nsfw")
 DEFAULT_OUTPUT = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "aprsd_joke_plugin",
@@ -55,6 +55,14 @@ SCREEN_PATTERNS = [
     r"\bnazist(?:a|as|en)?\b",
     r"\bnazis(?:t|ta|te|ten)?\b",
     r"\bracist(?:s|a|as)?\b",
+    r"\braciste(?:s)?\b",
+    r"\bnegro(?:s|a|as)?\b",
+    r"\bbougnoule(?:s)?\b",
+    r"\bnoir(?:s|e|es)?\b",
+    r"\bjuif(?:s)?\b",
+    r"\bjuiv(?:e|es)\b",
+    r"\barabe(?:s)?\b",
+    r"\blesbienne(?:s)?\b",
     r"\brasis(?:t|ta|tis|ten)?\b",
     r"\bsexist(?:s)?\b",
     r"\bsexist(?:a|as)?\b",
@@ -125,13 +133,13 @@ SCREEN_PATTERNS = [
     r"\bcouilles?\b",
     r"\bbais(?:e|er|é)\b",
     r"\bniqu(?:e|er|é)\b",
-    r"\bviol(?:er|ée?|ación)\b",
+    r"\bviol(?:er|ée?|ación|s)?\b",
     r"\bput[oa]s?\b",
     r"\bputa\b",
     r"\bpene\b",
     r"\bcul\b",
     r"\bencul\w*\b",
-    r"\bseins\b",
+    r"\bseins?\b",
     r"\bzizis?\b",
     r"\bviado\b",
     r"\bbuceta\b",
@@ -161,6 +169,7 @@ SCREEN_PATTERNS = [
     r"\bprosti(?:tute|tutes|tution|toot)?\b",
     r"\berotic(?:a|ally)?\b",
     r"\bincest\b",
+    r"\binzest\w*\b",
     r"\btestic(?:l|ul)\w*\b",
     r"\bboob(?:s|ies|y)?\b",
     r"\bvirginit(?:y|ies)\b",
@@ -402,6 +411,10 @@ def parse_charadas_sqlite(raw):
 
 def parse_piadas_ruins(raw):
     for index, item in enumerate(json.loads(raw)):
+        if not isinstance(item, dict):
+            yield _entry("pt", "Misc", "twopart", index + 1,
+                         reject_reason="malformed")
+            continue
         yield _entry(
             "pt", "Misc", "twopart", item.get("id", index + 1),
             setup=item.get("joke-setup"), delivery=item.get("joke-punchline"),
@@ -438,6 +451,10 @@ def parse_chistemalo(raw):
 
 def parse_chistes_eugenio(raw):
     for index, item in enumerate(json.loads(raw)):
+        if not isinstance(item, dict):
+            yield _entry("es", "Misc", "single", index + 1,
+                         reject_reason="malformed")
+            continue
         yield _entry("es", "Misc", "single", index + 1,
                      joke=item.get("chiste"))
 
@@ -533,6 +550,10 @@ def parse_one_liner(raw):
 
 def parse_geek_jokes(raw):
     for index, text in enumerate(json.loads(raw)):
+        if not isinstance(text, str):
+            yield _entry("en", "Programming", "single", index + 1,
+                         reject_reason="malformed")
+            continue
         yield _entry("en", "Programming", "single", index + 1, joke=text)
 
 
@@ -591,7 +612,7 @@ def parse_readme_jokes(raw):
         if isinstance(value, str):
             yield _entry("en", "Misc", "single", key, joke=value)
         elif isinstance(value, dict):
-            if value.get("form") == "qa":
+            if value.get("q") and value.get("a"):
                 yield _entry("en", "Misc", "twopart", key,
                              setup=value.get("q"), delivery=value.get("a"))
             else:
@@ -605,6 +626,10 @@ def parse_readme_jokes(raw):
 
 def parse_khatri(raw):
     for index, item in enumerate(json.loads(raw)):
+        if not isinstance(item, dict):
+            yield _entry("en", "Misc", "single", index + 1,
+                         reject_reason="malformed")
+            continue
         yield _entry("en", "Misc", "single", item.get("id", index + 1),
                      joke=item.get("joke"))
 

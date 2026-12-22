@@ -166,6 +166,14 @@ def test_screen_rejects_flagged_and_keeps_clean_entries():
         "On s'encule dans la voiture.",
         "Las actitudes sexuales cambiaron con los años.",
         "Des blagues sexuelles au bureau.",
+        "¿Cómo se llama un niño negro con SIDA? Problema resuelto.",
+        "... je me serais déjà fait volé tout mon argent par un bougnoule.",
+        "Comment sauver une fille d'un viol ?",
+        "Je ne suis pas raciste, pour preuve mon jardinier est noir.",
+        "Comment appelle-t-on une lesbienne qui n'a pas de sein?",
+        "Quel est le plus gros dilemme pour un juif?",
+        "Quelle est la différence entre un livre et un arabe?",
+        "Gab es in Ihrer Familie jemals Fälle von Inzest?",
     ):
         assert build_dataset.screen_text(flagged).startswith("content:"), flagged
     assert build_dataset.screen_text("word " * 100) == "too-long"
@@ -268,12 +276,24 @@ def test_readme_jokes_qa_and_single_forms():
         {
             "0": {"q": "Question here?", "a": "Answer here.", "form": "qa"},
             "1": "A single string joke.",
+            "165": {"q": "Hamlet: To be - or not to be...", "a": "...that is the question."},
+            "189": {"q": "Why did the functional programmer get thrown out of school?",
+                    "a": "Because he refused to do his monads."},
+            "190": {"q": "Question with no answer?"},
         }
     ).encode()
     entries = list(build_dataset.parse_readme_jokes(raw))
     assert entries[0]["type"] == "twopart"
     assert entries[1]["type"] == "single"
     assert entries[1]["joke"] == "A single string joke."
+    assert entries[2]["type"] == "twopart"
+    assert entries[2]["setup"] == "Hamlet: To be - or not to be..."
+    assert entries[2]["delivery"] == "...that is the question."
+    assert entries[3]["type"] == "twopart"
+    assert entries[3]["delivery"] == "Because he refused to do his monads."
+    assert entries[4]["type"] == "single"
+    assert build_dataset.validate_entry(entries[0]) is None
+    assert build_dataset.validate_entry(entries[2]) is None
 
 
 def test_kevmansilla_parse_and_malformed():
@@ -509,3 +529,118 @@ def test_sources_attribution_and_license_files():
         assert source.license in body
         license_texts.add(source.license)
     assert {"MIT", "BSD-3-Clause", "Apache-2.0", "CC0-1.0", "CC-BY-4.0"} <= license_texts
+
+def test_piadas_ruins_fixture_and_malformed():
+    raw = json.dumps(
+        [
+            {"id": 1, "joke-setup": "Por que?", "joke-punchline": "Porque sim."},
+            {"id": 2, "joke-setup": "Sem resposta"},
+            "not an object",
+        ]
+    ).encode()
+    entries = list(build_dataset.parse_piadas_ruins(raw))
+    assert entries[0]["setup"] == "Por que?"
+    assert entries[0]["delivery"] == "Porque sim."
+    assert build_dataset.validate_entry(entries[1]) == "malformed"
+    assert entries[2]["reject_reason"] == "malformed"
+    assert build_dataset.validate_entry(entries[0]) is None
+
+
+def test_chistes_eugenio_fixture_and_malformed():
+    raw = json.dumps(
+        [
+            {"id": 1, "chiste": "Un chiste limpio aqui."},
+            {"id": 2},
+            "not an object",
+        ]
+    ).encode()
+    entries = list(build_dataset.parse_chistes_eugenio(raw))
+    assert entries[0]["joke"] == "Un chiste limpio aqui."
+    assert build_dataset.validate_entry(entries[1]) == "malformed"
+    assert entries[2]["reject_reason"] == "malformed"
+    assert build_dataset.validate_entry(entries[0]) is None
+
+
+def test_geek_jokes_fixture_and_malformed():
+    raw = json.dumps(["A clean geek joke here.", "", 123]).encode()
+    entries = list(build_dataset.parse_geek_jokes(raw))
+    assert entries[0]["category"] == "Programming"
+    assert entries[0]["joke"] == "A clean geek joke here."
+    assert build_dataset.validate_entry(entries[1]) == "malformed"
+    assert entries[2]["reject_reason"] == "malformed"
+    assert build_dataset.validate_entry(entries[0]) is None
+
+
+def test_yesinteractive_fixture_and_malformed():
+    raw = b"Setup here?<>Delivery here.\nmalformed line without marker\n\n"
+    entries = list(build_dataset.parse_yesinteractive(raw))
+    assert entries[0]["type"] == "twopart"
+    assert entries[0]["setup"] == "Setup here?"
+    assert entries[0]["delivery"] == "Delivery here."
+    assert entries[1]["reject_reason"] == "malformed"
+    assert len(entries) == 2
+    assert build_dataset.validate_entry(entries[0]) is None
+
+
+def test_khatri_fixture_and_malformed():
+    raw = json.dumps(
+        [
+            {"id": 1, "joke": "A clean Indian joke here."},
+            {"id": 2},
+            "not an object",
+        ]
+    ).encode()
+    entries = list(build_dataset.parse_khatri(raw))
+    assert entries[0]["joke"] == "A clean Indian joke here."
+    assert build_dataset.validate_entry(entries[1]) == "malformed"
+    assert entries[2]["reject_reason"] == "malformed"
+    assert build_dataset.validate_entry(entries[0]) is None
+
+
+def test_sbose_csv_fixture_and_malformed():
+    raw = (
+        b"Unnamed: 0,joke\n"
+        b"1,A man walks into a bar.\n"
+        b"2,\n"
+    )
+    entries = list(build_dataset.parse_sbose(raw))
+    assert entries[0]["joke"] == "A man walks into a bar."
+    assert build_dataset.validate_entry(entries[1]) == "malformed"
+    assert build_dataset.validate_entry(entries[0]) is None
+
+
+def test_ysharma_csv_fixture_and_malformed():
+    raw = (
+        b"ID,Joke\n"
+        b"1,A short clean joke.\n"
+        b"2,\n"
+    )
+    entries = list(build_dataset.parse_ysharma(raw))
+    assert entries[0]["joke"] == "A short clean joke."
+    assert build_dataset.validate_entry(entries[1]) == "malformed"
+    assert build_dataset.validate_entry(entries[0]) is None
+
+
+def test_funny_data_parquet_fixture_and_malformed():
+    import io
+
+    import pytest
+
+    parquet = pytest.importorskip("pyarrow.parquet")
+    import pyarrow as pa
+
+    table = pa.table(
+        {
+            "id": ["1", "2", "3"],
+            "joke": ["A clean funny joke.", None, "An offensive joke."],
+            "offensiveness": [0, 0, 2],
+            "humor": [1, 1, 1],
+        }
+    )
+    buffer = io.BytesIO()
+    parquet.write_table(table, buffer)
+    entries = list(build_dataset.parse_funny_data(buffer.getvalue()))
+    assert entries[0]["joke"] == "A clean funny joke."
+    assert build_dataset.validate_entry(entries[0]) is None
+    assert build_dataset.validate_entry(entries[1]) == "malformed"
+    assert entries[2]["reject_reason"] == "filtered-metadata"
