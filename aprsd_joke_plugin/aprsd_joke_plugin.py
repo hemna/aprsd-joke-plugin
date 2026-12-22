@@ -118,30 +118,29 @@ class JokeAPIPlugin(plugin.APRSDRegexCommandPluginBase):
         if key in cache:
             return cache[key]
         connection = self._get_connection()
-        if category == "Any":
-            categories = [
-                row[0]
-                for row in connection.execute(
-                    "SELECT DISTINCT category FROM jokes WHERE language = ?",
-                    (language,),
-                )
-            ]
-            ids = []
-            for present_category in categories:
-                ids.extend(self._get_joke_ids(language, present_category))
-        else:
-            ids = [
-                row[0]
-                for row in connection.execute(
-                    "SELECT id FROM jokes WHERE language = ? AND category = ?",
-                    (language, category),
-                )
-            ]
+        ids = [
+            row[0]
+            for row in connection.execute(
+                "SELECT id FROM jokes WHERE language = ? AND category = ?",
+                (language, category),
+            )
+        ]
         cache[key] = ids
         return ids
 
     def get_joke(self, language: str, category: str) -> dict:
         """Get a random matching joke from the bundled database."""
+        if category == "Any":
+            categories = [
+                row[0]
+                for row in self._get_connection().execute(
+                    "SELECT DISTINCT category FROM jokes WHERE language = ?",
+                    (language,),
+                )
+            ]
+            if not categories:
+                return None
+            category = random.choice(categories)
         ids = self._get_joke_ids(language, category)
         if not ids:
             return None

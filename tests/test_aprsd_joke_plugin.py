@@ -144,8 +144,44 @@ def test_get_joke_selects_from_bundled_database(db, monkeypatch):
             "SELECT id FROM jokes WHERE language = 'en' AND category = ? LIMIT 1",
             (category,),
         ).fetchone()[0]
-        monkeypatch.setattr(plugin_module.random, "choice", lambda ids, i=joke_id: i)
+
+        def choose(ids, i=joke_id):
+            assert i in ids
+            return i
+
+        monkeypatch.setattr(plugin_module.random, "choice", choose)
+        assert plugin.get_joke("en", category)["category"] == category
+
+
+def test_get_joke_any_selects_category_uniformly(db, monkeypatch):
+    plugin = JokeAPIPlugin()
+    present_categories = {
+        row[0]
+        for row in db.execute(
+            "SELECT DISTINCT category FROM jokes WHERE language = 'en'"
+        )
+    }
+    assert present_categories == ALLOWED_CATEGORIES
+    for category in present_categories:
+        category_ids = {
+            row[0]
+            for row in db.execute(
+                "SELECT id FROM jokes WHERE language = 'en' AND category = ?",
+                (category,),
+            )
+        }
+        calls = []
+
+        def fake_choice(options):
+            calls.append(list(options))
+            if len(calls) == 1:
+                return category
+            assert set(options) == category_ids
+            return options[0]
+
+        monkeypatch.setattr(plugin_module.random, "choice", fake_choice)
         assert plugin.get_joke("en", "Any")["category"] == category
+        assert sorted(calls[0]) == sorted(present_categories)
 
 
 def test_process_formats_single_and_twopart(monkeypatch):
