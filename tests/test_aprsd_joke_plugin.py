@@ -8,7 +8,10 @@ import sys
 import types
 from pathlib import Path
 
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python < 3.11
+    tomllib = None
 
 APRSD_FAMILY = {
     "aprsd",
@@ -26,10 +29,20 @@ def _dependency_name(requirement):
     return name.lower().replace("_", "-")
 
 
+def _project_dependencies(pyproject_text):
+    if tomllib is not None:
+        return tomllib.loads(pyproject_text)["project"]["dependencies"]
+    # Python < 3.11 has no stdlib TOML parser; read the [project] array directly.
+    project = pyproject_text.split("[project]", 1)[1].split("\n[", 1)[0]
+    match = re.search(r"^dependencies\s*=\s*\[(.*?)\]", project, re.S | re.M)
+    assert match, "missing [project].dependencies in pyproject.toml"
+    values = re.findall(r'"([^"]*)"' r"|'([^']*)'", match.group(1))
+    return [a or b for a, b in values]
+
+
 def test_project_dependencies_have_no_aprsd_family_entry():
     pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
-    data = tomllib.loads(pyproject.read_text())
-    dependencies = data["project"]["dependencies"]
+    dependencies = _project_dependencies(pyproject.read_text())
     names = {_dependency_name(dep) for dep in dependencies}
     assert names.isdisjoint(APRSD_FAMILY), names & APRSD_FAMILY
 
