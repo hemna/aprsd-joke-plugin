@@ -2,20 +2,69 @@
 
 """Tests for `aprsd_joke_plugin` package."""
 
-import pytest
+import importlib
+import re
+import sys
+import types
+from pathlib import Path
+
+import tomllib
+
+APRSD_FAMILY = {
+    "aprsd",
+    "aprsd-server",
+    "aprsd-client",
+    "aprsd-socket",
+    "aprsd-socket-server",
+    "aprsd-socket-client",
+    "aprsd-plugin",
+}
 
 
-@pytest.fixture
-def response():
-    """Sample pytest fixture.
-
-    See more at: http://doc.pytest.org/en/latest/fixture.html
-    """
-    # import requests
-    # return requests.get('https://github.com/audreyr/cookiecutter-pypackage')
+def _dependency_name(requirement):
+    name = re.split(r"[<>=!~;\[\s]", requirement, maxsplit=1)[0]
+    return name.lower().replace("_", "-")
 
 
-def test_content(response):
-    """Sample pytest test function with the pytest fixture as an argument."""
-    # from bs4 import BeautifulSoup
-    # assert 'GitHub' in BeautifulSoup(response.content).title.string
+def test_project_dependencies_have_no_aprsd_family_entry():
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    data = tomllib.loads(pyproject.read_text())
+    dependencies = data["project"]["dependencies"]
+    names = {_dependency_name(dep) for dep in dependencies}
+    assert names.isdisjoint(APRSD_FAMILY), names & APRSD_FAMILY
+
+
+def test_plugin_loads_with_aprsd(monkeypatch):
+    if "aprsd" not in sys.modules:
+        try:
+            importlib.import_module("aprsd")
+        except ImportError:
+            macro = types.ModuleType("aprsd")
+            packets = types.ModuleType("aprsd.packets")
+            core = types.ModuleType("aprsd.packets.core")
+            core.Packet = type("Packet", (), {})
+            plugin = types.ModuleType("aprsd.plugin")
+            plugin.APRSDRegexCommandPluginBase = type(
+                "APRSDRegexCommandPluginBase", (), {}
+            )
+            utils = types.ModuleType("aprsd.utils")
+            trace = types.ModuleType("aprsd.utils.trace")
+            trace.trace = lambda func: func
+            for name, module in {
+                "aprsd": macro,
+                "aprsd.packets": packets,
+                "aprsd.packets.core": core,
+                "aprsd.plugin": plugin,
+                "aprsd.utils": utils,
+                "aprsd.utils.trace": trace,
+            }.items():
+                monkeypatch.setitem(sys.modules, name, module)
+
+    try:
+        import requests  # noqa: F401
+    except ImportError:
+        monkeypatch.setitem(sys.modules, "requests", types.ModuleType("requests"))
+
+    module = importlib.import_module("aprsd_joke_plugin.aprsd_joke_plugin")
+    assert module.JokeAPIPlugin.command_name == "joke"
+    assert module.DadJokePlugin.command_name == "dadjoke"
