@@ -84,6 +84,41 @@ def test_screen_rejects_flagged_and_keeps_clean_entries():
     assert build_dataset.screen_text(
         "O que a prostituta falou para o palhaço?"
     ).startswith("content:")
+    assert build_dataset.screen_text(
+        "They're developing a pill for premature ejaculation."
+    ).startswith("content:")
+    assert build_dataset.screen_text("Saw a girl with 12 nipples today.").startswith("content:")
+    assert build_dataset.screen_text("They think they can get tits for tatts.").startswith("content:")
+    assert build_dataset.screen_text(
+        "Après, il y a des poils et ça s'appelle une chatte."
+    ).startswith("content:")
+    assert build_dataset.screen_text("Ma bite, je l'ai appelée la vie.").startswith("content:")
+    assert build_dataset.screen_text("La femme encaisse des bites.").startswith("content:")
+    assert build_dataset.screen_text(
+        "Quelle est la différence entre un ascenseur et un vagin?"
+    ).startswith("content:")
+    assert build_dataset.screen_text(
+        "Pourquoi j'ai appelé mon pénis Bidou?"
+    ).startswith("content:")
+    assert build_dataset.screen_text(
+        "Quelle est la différence entre la sodomie et les choux-fleurs?"
+    ).startswith("content:")
+    assert build_dataset.screen_text(
+        "Il faut regarder sous la culotte."
+    ).startswith("content:")
+    assert build_dataset.screen_text(
+        "¿En qué se parecen un solo de batería y un orgasmo?"
+    ).startswith("content:")
+    assert build_dataset.screen_text("Tira a bunda de cima de mim.").startswith("content:")
+    assert build_dataset.screen_text(
+        "Quais são os quatro maiores desejos do homem? Transar com todas."
+    ).startswith("content:")
+    assert build_dataset.screen_text(
+        "What is the definition of making love?"
+    ).startswith("content:")
+    assert build_dataset.screen_text(
+        "Something a woman does while a guy is screwing her."
+    ).startswith("content:")
     assert build_dataset.screen_text("word " * 100) == "too-long"
     assert build_dataset.screen_text("why") == "ambiguous-too-short"
     assert build_dataset.screen_text("") == "empty"
