@@ -242,3 +242,13 @@ def test_process_parses_arguments_and_validates(monkeypatch):
     assert plugin.process(SimpleNamespace(message_text="j c=xx")) == (
         "Invalid category. Use one of: any, misc, prog, dark, pun, sp"
     )
+
+
+def test_process_empty_result_returns_real_reply(monkeypatch):
+    plugin = JokeAPIPlugin()
+    plugin.enabled = True
+    monkeypatch.setattr(plugin, "get_joke", lambda language, category: None)
+
+    result = plugin.process(SimpleNamespace(message_text="j l=de c=dark"))
+    assert result == "No jokes available for language 'de' and category 'Dark'."
+    assert result != "some reply message"

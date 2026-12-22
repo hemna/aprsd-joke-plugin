@@ -212,8 +212,7 @@ class JokeAPIPlugin(plugin.APRSDRegexCommandPluginBase):
             else:
                 return "Unknown joke type"
 
-        # Now we can process
-        return "some reply message"
+        return f"No jokes available for language '{language}' and category '{category}'."
 
 
 class DadJokePlugin(plugin.APRSDRegexCommandPluginBase):
