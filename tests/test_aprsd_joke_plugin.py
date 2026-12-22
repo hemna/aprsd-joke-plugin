@@ -34,7 +34,7 @@ def _project_dependencies(pyproject_text):
         return tomllib.loads(pyproject_text)["project"]["dependencies"]
     # Python < 3.11 has no stdlib TOML parser; read the [project] array directly.
     project = pyproject_text.split("[project]", 1)[1].split("\n[", 1)[0]
-    match = re.search(r"^dependencies\s*=\s*\[", project, re.M)
+    match = re.search(r"^dependencies\s*=\s*\[", project, re.MULTILINE)
     assert match, "missing [project].dependencies in pyproject.toml"
     start = match.end() - 1
     depth = 0
