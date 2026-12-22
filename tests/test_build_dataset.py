@@ -65,6 +65,25 @@ def test_screen_rejects_flagged_and_keeps_clean_entries():
     assert build_dataset.screen_text("A man forgot his appointment at the sperm bank.").startswith("content:")
     assert build_dataset.screen_text("I'm looking for pornographic dolphin content.").startswith("content:")
     assert build_dataset.screen_text("Asked my dad to turn on the sexy lamp.").startswith("content:")
+    assert build_dataset.screen_text(
+        "The wife masturbated with the remote control today."
+    ).startswith("content:")
+    assert build_dataset.screen_text("What demographic is always hard at work? Male Pornstars").startswith("content:")
+    assert build_dataset.screen_text("What do you call a child born in a whorehouse?").startswith("content:")
+    assert build_dataset.screen_text("Every mother fucker is going to be out that day.").startswith("content:")
+    assert build_dataset.screen_text("Quand moustique se poser sur testicules.").startswith("content:")
+    assert build_dataset.screen_text(
+        "Comment appelle-t-on six prostituées Allemandes?"
+    ).startswith("content:")
+    assert build_dataset.screen_text(
+        "Il faut toujours laver des sextoys après usage !"
+    ).startswith("content:")
+    assert build_dataset.screen_text(
+        "¿Cuál es el problema con los matrimonios homosexuales?"
+    ).startswith("content:")
+    assert build_dataset.screen_text(
+        "O que a prostituta falou para o palhaço?"
+    ).startswith("content:")
     assert build_dataset.screen_text("word " * 100) == "too-long"
     assert build_dataset.screen_text("why") == "ambiguous-too-short"
     assert build_dataset.screen_text("") == "empty"
