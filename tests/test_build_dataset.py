@@ -1,0 +1,346 @@
+"""Tests for the multi-source dataset builder."""
+
+import gzip
+import importlib.util
+import json
+import os
+import sqlite3
+
+
+def _load_build_dataset():
+    path = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        "tools",
+        "build_dataset.py",
+    )
+    spec = importlib.util.spec_from_file_location("build_dataset_multi", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+build_dataset = _load_build_dataset()
+
+
+def _fresh(entries):
+    return {key: f"${key}" for key in entries}
+
+
+def _sqlite_bytes(rows):
+    import tempfile
+
+    handle, path = tempfile.mkstemp(suffix=".sqlite3")
+    os.close(handle)
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute(
+            "CREATE TABLE charadas (id INTEGER PRIMARY KEY, pergunta TEXT, resposta TEXT)"
+        )
+        connection.executemany("INSERT INTO charadas VALUES (?, ?, ?)", rows)
+        connection.commit()
+    finally:
+        connection.close()
+    with open(path, "rb") as handle:
+        data = handle.read()
+    os.remove(path)
+    return data
+
+
+def test_screen_rejects_flagged_and_keeps_clean_entries():
+    assert build_dataset.screen_text("A perfectly clean joke about cats.") is None
+    assert build_dataset.screen_text("This is a racist slur joke.") == "content:racist"
+    assert build_dataset.screen_text("A sexual joke").startswith("content:")
+    assert build_dataset.screen_text("why") == "ambiguous-too-short"
+    assert build_dataset.screen_text("") == "empty"
+    assert build_dataset.validate_entry(
+        {"language": "en", "category": "Misc", "type": "twopart",
+         "setup": "Only setup", "delivery": ""}
+    ) == "malformed"
+    assert build_dataset.validate_entry(
+        {"language": "en", "category": "Any", "type": "single", "joke": "Text here."}
+    ) == "invalid-category"
+
+
+def test_official_joke_api_category_mapping():
+    raw = json.dumps(
+        [
+            {"type": "general", "setup": "Why a?", "punchline": "Because b."},
+            {"type": "programming", "setup": "Why c?", "punchline": "Because d."},
+            {"type": "knock-knock", "setup": "Knock e?", "punchline": "Who f."},
+            {"type": "dad", "setup": "Why g?", "punchline": "Because h."},
+        ]
+    ).encode()
+    entries = list(build_dataset.parse_official_joke_api(raw))
+    assert [e["category"] for e in entries] == [
+        "Misc", "Programming", "Misc", "Misc"
+    ]
+    assert all(e["type"] == "twopart" for e in entries)
+
+
+def test_blagues_category_mapping_and_shape():
+    raw = json.dumps(
+        [
+            {"id": 1, "type": "dev", "joke": "Setup one", "answer": "Delivery one"},
+            {"id": 2, "type": "dark", "joke": "Setup two", "answer": "Delivery two"},
+            {"id": 3, "type": "global", "joke": "Setup three", "answer": "Delivery three"},
+            {"id": 4, "type": "limit", "joke": "Setup four", "answer": "Delivery four"},
+        ]
+    ).encode()
+    entries = list(build_dataset.parse_blagues(raw))
+    assert [e["category"] for e in entries] == [
+        "Programming", "Dark", "Misc", "Misc"
+    ]
+    assert all(e["language"] == "fr" and e["type"] == "twopart" for e in entries)
+    assert entries[0]["source_id"] == "1"
+
+
+def test_chistemalo_pun_rule():
+    raw = json.dumps(
+        [
+            {"id": 1, "texto": "Uno dos tres", "categoria": "juegos de palabras"},
+            {"id": 2, "texto": "Cuatro cinco seis", "categoria": "colmos"},
+        ]
+    ).encode()
+    entries = list(build_dataset.parse_chistemalo(raw))
+    assert [e["category"] for e in entries] == ["Pun", "Misc"]
+
+
+def test_one_liner_tag_mapping():
+    raw = json.dumps(
+        [
+            {"body": "Punny text here", "tags": ["puns", "fun"]},
+            {"body": "Programmer text here", "tags": ["IT", "work"]},
+            {"body": "Other text here", "tags": ["life"]},
+        ]
+    ).encode()
+    entries = list(build_dataset.parse_one_liner(raw))
+    assert [e["category"] for e in entries] == ["Pun", "Programming", "Misc"]
+
+
+def test_ultirequiem_mapping_and_single_fallback():
+    raw = (
+        b'export const jokes = Object.freeze([\n'
+        b'  { id: 1, type: "programming", setup: "Why a?", punchline: "Because b." },\n'
+        b'  { id: 2, type: "dad", setup: "Why c?", punchline: "Because d." },\n'
+        b'  { id: 3, type: "general", joke: "A single field joke." },\n'
+        b']);\n'
+    )
+    entries = list(build_dataset.parse_ultirequiem(raw))
+    assert [e["category"] for e in entries] == ["Programming", "Misc", "Misc"]
+    assert [e["type"] for e in entries] == ["twopart", "twopart", "single"]
+
+
+def test_norris_skips_explicit_category():
+    raw = (
+        b"const jokes = [{\n"
+        b"  id: 1, text: 'An explicit joke text.', categories: ['explicit'],\n"
+        b"}, {\n"
+        b"  id: 2, text: 'A clean joke text.', categories: ['fun'],\n"
+        b"}];\n"
+    )
+    entries = list(build_dataset.parse_norris(raw))
+    assert entries[0]["reject_reason"] == "excluded-flag:explicit"
+    assert entries[1].get("reject_reason") is None
+    assert entries[1]["category"] == "Misc"
+
+
+def test_readme_jokes_qa_and_single_forms():
+    raw = json.dumps(
+        {
+            "0": {"q": "Question here?", "a": "Answer here.", "form": "qa"},
+            "1": "A single string joke.",
+        }
+    ).encode()
+    entries = list(build_dataset.parse_readme_jokes(raw))
+    assert entries[0]["type"] == "twopart"
+    assert entries[1]["type"] == "single"
+    assert entries[1]["joke"] == "A single string joke."
+
+
+def test_kevmansilla_parse_and_malformed():
+    raw = (
+        b'"joke"\n'
+        b'"<START>[QUESTION] Uno dos?\n[ANSWER] Tres cuatro\n<END>"\n'
+        b'"no markers here at all"\n'
+    )
+    entries = list(build_dataset.parse_kevmansilla(raw))
+    assert entries[0]["setup"].strip() == "Uno dos?"
+    assert entries[0]["delivery"].strip() == "Tres cuatro"
+    assert entries[1]["reject_reason"] == "malformed"
+
+
+def test_charadas_sqlite_parser():
+    raw = _sqlite_bytes([(1, "Qual é?", "A resposta.")])
+    entries = list(build_dataset.parse_charadas_sqlite(raw))
+    assert entries[0]["language"] == "pt"
+    assert entries[0]["category"] == "Pun"
+    assert entries[0]["setup"] == "Qual é?"
+    assert entries[0]["delivery"] == "A resposta."
+
+
+def test_witz_js_parser():
+    raw = b'const witze = [\n  "Erster Witz hier.",\n  "Zweiter Witz hier.",\n];\n'
+    entries = list(build_dataset.parse_witz(raw))
+    assert [e["joke"] for e in entries] == ["Erster Witz hier.", "Zweiter Witz hier."]
+    assert all(e["language"] == "de" and e["category"] == "Misc" for e in entries)
+
+
+def test_pyjokes_ast_parser_ignores_all_duplicate():
+    raw = (
+        b'neutral = ["Neutral joke text here."]\n'
+        b'chuck = ["Chuck joke text here."]\n'
+        b'jokes_en = {"all": neutral + chuck}\n'
+    )
+    entries = list(build_dataset.parse_pyjokes({"en": raw}))
+    assert len(entries) == 2
+    assert all(e["category"] == "Programming" for e in entries)
+
+
+def test_dadjokes_csv_and_reddit_gzip():
+    raw = b'"question","response"\n"Why one?","Because two."\n'
+    entries = list(build_dataset.parse_shuttie_dadjokes({"train.csv": raw}))
+    assert entries[0]["setup"] == "Why one?"
+    assert entries[0]["delivery"] == "Because two."
+    gz = gzip.compress(
+        json.dumps({"input": "Why three?", "output": "Because four."}).encode()
+        + b"\n"
+    )
+    reddit = list(build_dataset.parse_reddit_dadjokes(gz))
+    assert reddit[0]["type"] == "twopart"
+
+
+def test_rapidata_language_filter():
+    raw = (
+        b'language,joke\n'
+        b'ENGLISH,An English joke line.\n'
+        b'PORTUGUESE,Uma piada aqui.\n'
+        b'VIETNAMESE,Khong phai tieng anh.\n'
+    )
+    entries = list(build_dataset.parse_rapidata(raw))
+    assert [e["language"] for e in entries] == ["en", "pt", "en"]
+    assert entries[2]["reject_reason"] == "unsupported-language"
+
+
+def test_socialgrep_filter_and_shape():
+    header = (
+        "type,id,subreddit.nsfw,domain,selftext,title\n"
+    )
+    raw = (
+        header
+        + 'post,a1,false,self.jokes,,"A standalone title."\n'
+        + 'post,a2,false,self.jokes,"A long setup text.","The punchline title."\n'
+        + 'comment,a3,false,self.jokes,,"A comment title."\n'
+        + 'post,a4,true,self.jokes,,"An nsfw title."\n'
+    ).encode()
+    entries = list(build_dataset.parse_socialgrep(raw))
+    assert entries[0]["type"] == "single"
+    assert entries[0]["joke"] == "A standalone title."
+    assert entries[1]["type"] == "twopart"
+    assert entries[1]["setup"] == "A long setup text."
+    assert entries[1]["delivery"] == "The punchline title."
+    assert entries[2]["reject_reason"] == "filtered-metadata"
+    assert entries[3]["reject_reason"] == "filtered-metadata"
+
+
+def test_funny_data_metadata_filter():
+    rows = [
+        {"id": 1, "joke": "A kept clean joke.", "offensiveness": 0, "humor": 1},
+        {"id": 2, "joke": "An offensive joke.", "offensiveness": 2, "humor": 1},
+        {"id": 3, "joke": "A boring joke.", "offensiveness": 0, "humor": 0},
+    ]
+    entries = list(build_dataset.funny_data_rows(rows))
+    assert entries[0].get("reject_reason") is None
+    assert entries[1]["reject_reason"] == "filtered-metadata"
+    assert entries[2]["reject_reason"] == "filtered-metadata"
+
+
+def test_selected_sources_default_and_large():
+    default = build_dataset.selected_sources(None, include_large=False)
+    assert default[0] == "jokeapi-v2"
+    assert "blagues_api" in default
+    assert "reddit_dadjokes" not in default
+    large = build_dataset.selected_sources(None, include_large=True)
+    assert "reddit_dadjokes" in large
+    assert "funny_data" in large
+
+
+def test_build_database_dedupes_screens_reports_and_attributes(tmp_path):
+    official = json.dumps(
+        [
+            {"type": "general", "setup": "Why did the cat sit?", "punchline": "On the mat."},
+            {"type": "programming", "setup": "Why did the code fail?", "punchline": "No tests."},
+        ]
+    ).encode()
+    geek = json.dumps(
+        [
+            "Why did the cat sit? On the mat.",
+            "Why did the code fail? No tests.",
+        ]
+    ).encode()
+    blagues = json.dumps(
+        [
+            {"id": 7, "type": "dev", "joke": "Why did the cat sit?", "answer": "On the mat."},
+            {"id": 8, "type": "limit", "joke": "A racist slur setup?", "answer": "Racist delivery."},
+            {"id": 9, "type": "dark", "joke": "Why did the dark joke?", "answer": "It passed."},
+        ]
+    ).encode()
+
+    def fetcher(url):
+        if "official_joke_api" in url:
+            return official
+        if "geek-joke-api" in url:
+            return geek
+        if "blagues-api" in url:
+            return blagues
+        raise AssertionError(f"unexpected url {url}")
+
+    output = tmp_path / "jokes.sqlite3"
+    report = tmp_path / "report.md"
+    count = build_dataset.build_database(
+        output,
+        sources=["official_joke_api", "geek_joke_api", "blagues_api"],
+        fetcher=fetcher,
+        report_path=report,
+    )
+    assert count == 4
+
+    connection = sqlite3.connect(output)
+    try:
+        rows = connection.execute(
+            "SELECT language, category, source, source_id FROM jokes ORDER BY id"
+        ).fetchall()
+    finally:
+        connection.close()
+    assert rows == [
+        ("en", "Misc", "official_joke_api", "1"),
+        ("en", "Programming", "official_joke_api", "2"),
+        ("fr", "Programming", "blagues_api", "7"),
+        ("fr", "Dark", "blagues_api", "9"),
+    ]
+    text = report.read_text()
+    assert "| official_joke_api | 2 | 2 | 0 | 0 |" in text
+    assert "| geek_joke_api | 2 | 0 | 0 | 2 |" in text
+    assert "| blagues_api | 3 | 2 | 1 | 0 |" in text
+    assert "blagues_api: content:racist=1" in text
+
+    all_categories = {row[1] for row in rows}
+    assert "Any" not in all_categories
+    assert all_categories <= build_dataset.ALLOWED_CATEGORIES
+
+
+def test_sources_attribution_and_license_files():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    data_dir = os.path.join(root, "aprsd_joke_plugin", "data")
+    with open(os.path.join(data_dir, "SOURCES.md"), encoding="utf-8") as handle:
+        sources_md = handle.read()
+    license_dir = os.path.join(data_dir, "licenses")
+    license_texts = set()
+    for source in build_dataset.SOURCES:
+        assert source.name in sources_md
+        path = os.path.join(license_dir, f"{source.name}.txt")
+        assert os.path.exists(path), path
+        with open(path, encoding="utf-8") as handle:
+            body = handle.read()
+        assert source.license in body
+        license_texts.add(source.license)
+    assert {"MIT", "BSD-3-Clause", "Apache-2.0", "CC0-1.0", "CC-BY-4.0"} <= license_texts
