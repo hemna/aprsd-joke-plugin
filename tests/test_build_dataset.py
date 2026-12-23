@@ -456,6 +456,9 @@ def test_socialgrep_filter_and_shape():
         + 'post,a2,false,self.jokes,"A long setup text.","The punchline title."\n'
         + 'comment,a3,false,self.jokes,,"A comment title."\n'
         + 'post,a4,true,self.jokes,,"An nsfw title."\n'
+        + 'post,a5,false,self.jokes,[removed],My last joke for now.\n'
+        + 'post,a6,false,self.jokes,[deleted],Why did the chicken cross the road?\n'
+        + 'post,a7,false,self.jokes,"  [Removed] ",Another title.\n'
     ).encode()
     entries = list(build_dataset.parse_socialgrep(raw))
     assert entries[0]["type"] == "single"
@@ -465,6 +468,7 @@ def test_socialgrep_filter_and_shape():
     assert entries[1]["delivery"] == "The punchline title."
     assert entries[2]["reject_reason"] == "filtered-metadata"
     assert entries[3]["reject_reason"] == "filtered-metadata"
+    assert [e["reject_reason"] for e in entries[4:]] == ["filtered-metadata"] * 3
 
 
 def test_funny_data_metadata_filter():

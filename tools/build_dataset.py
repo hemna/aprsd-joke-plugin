@@ -1165,6 +1165,9 @@ def parse_socialgrep(raw):
         selftext = row.get("selftext") or ""
         if not selftext.strip():
             yield _entry("en", "Misc", "single", source_id, joke=title)
+        elif selftext.strip().lower() in {"[removed]", "[deleted]"}:
+            yield _entry("en", "Misc", "single", source_id,
+                         reject_reason="filtered-metadata")
         else:
             yield _entry("en", "Misc", "twopart", source_id, setup=selftext,
                          delivery=title)
