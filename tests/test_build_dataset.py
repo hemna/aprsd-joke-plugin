@@ -187,6 +187,16 @@ def test_screen_rejects_flagged_and_keeps_clean_entries():
         "Was soll man einem Arschloch denn sonst schenken?",
         "Como os portugueses tiram leite de vaca? Um português segura as tetas.",
         "Tem um saco mole e um pau duro? Coador de café de pano.",
+        "¿Cuál es la diferencia entre una pizza y un judío?",
+        "¿Por qué los judíos son buenos comerciantes?",
+        "¿Cuál es la diferencia entre un musulmán y un pepino?",
+        "¿Qué hacen dos gitanos en el techo?",
+        "¿Cuál es la diferencia entre un ataque terrorista y una boda gitana?",
+        "Qué es lo más difícil de ocultar en una piscina de bebés muertos? - La erección",
+        "O que dá a mistura de uma bicha com um papagaio? Um veado que fala.",
+        "Et qui sont ces sept salopes que tu classes devant moi ?",
+        "What do you get when you cross a paedophile and a pirate?",
+        "Anal intercourse is for assholes.",
     ):
         assert build_dataset.screen_text(flagged).startswith("content:"), flagged
     assert build_dataset.screen_text("word " * 100) == "too-long"
