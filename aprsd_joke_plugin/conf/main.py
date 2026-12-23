@@ -12,6 +12,11 @@ plugin_opts = [
         default=False,
         help="Enable the plugin?",
     ),
+    cfg.StrOpt(
+        "stats_db_path",
+        default="~/.aprsd/joke_stats.sqlite3",
+        help="SQLite file for sent joke stats; empty string disables recording.",
+    ),
 ]
 
 ALL_OPTS = plugin_opts

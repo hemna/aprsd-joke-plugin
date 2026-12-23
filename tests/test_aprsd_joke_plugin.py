@@ -6,6 +6,7 @@ import importlib
 import importlib.util
 import io
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -105,7 +106,8 @@ def _install_aprsd_stub():
 _install_aprsd_stub()
 
 from aprsd_joke_plugin import aprsd_joke_plugin as plugin_module
-from aprsd_joke_plugin.aprsd_joke_plugin import JokeAPIPlugin
+from aprsd_joke_plugin import stats
+from aprsd_joke_plugin.aprsd_joke_plugin import DadJokePlugin, JokeAPIPlugin
 
 ALLOWED_CATEGORIES = {"Misc", "Programming", "Dark", "Pun", "Spooky"}
 ALLOWED_LANGUAGES = {"de", "en", "es", "fr", "pt"}
@@ -116,6 +118,27 @@ def db():
     connection = sqlite3.connect(plugin_module.DB_PATH)
     yield connection
     connection.close()
+
+
+@pytest.fixture(autouse=True)
+def stats_db(tmp_path):
+    path = tmp_path / "joke_stats.sqlite3"
+    plugin_module.CONF.set_override(
+        "stats_db_path", str(path), group="aprsd_joke_plugin"
+    )
+    yield path
+    plugin_module.CONF.clear_override("stats_db_path", group="aprsd_joke_plugin")
+
+
+def _stats_rows(path):
+    if not path.exists():
+        return []
+    connection = sqlite3.connect(path)
+    connection.row_factory = sqlite3.Row
+    try:
+        return [dict(row) for row in connection.execute("SELECT * FROM joke_requests")]
+    finally:
+        connection.close()
 
 
 def test_project_dependencies_have_no_aprsd_family_entry():
@@ -415,6 +438,219 @@ def test_process_empty_result_returns_real_reply(monkeypatch):
     result = plugin.process(SimpleNamespace(message_text="j l=de c=dark"))
     assert result == "No jokes available for language 'de' and category 'Dark'."
     assert result != "some reply message"
+
+
+def test_process_records_single_joke(stats_db, monkeypatch):
+    plugin = JokeAPIPlugin()
+    plugin.enabled = True
+    joke = {"id": 42, "type": "single", "joke": "short joke", "category": "Misc"}
+    monkeypatch.setattr(plugin, "get_joke", lambda language, category: joke)
+
+    packet = SimpleNamespace(message_text="j l=DE c=prog", from_call="W1ABC-9")
+    assert plugin.process(packet) == ["short joke"]
+
+    rows = _stats_rows(stats_db)
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["id"] == 1
+    assert row["requested_at"].endswith("+00:00")
+    assert row["callsign"] == "W1ABC-9"
+    assert row["command"] == "joke"
+    assert row["language"] == "de"
+    assert row["requested_category"] == "Programming"
+    assert row["category"] == "Misc"
+    assert row["joke_id"] == 42
+    assert row["joke_type"] == "single"
+    assert row["joke_text"] == "short joke"
+
+    connection = sqlite3.connect(stats_db)
+    try:
+        columns = [
+            row[1] for row in connection.execute("PRAGMA table_info(joke_requests)")
+        ]
+        assert columns == [
+            "id",
+            "requested_at",
+            "callsign",
+            "command",
+            "language",
+            "requested_category",
+            "category",
+            "joke_id",
+            "joke_type",
+            "joke_text",
+        ]
+        index_columns = []
+        for index in connection.execute("PRAGMA index_list(joke_requests)"):
+            index_columns.append(
+                [
+                    row[2]
+                    for row in connection.execute(f"PRAGMA index_info('{index[1]}')")
+                ]
+            )
+        assert ["callsign", "requested_at"] in index_columns
+        assert ["requested_at"] in index_columns
+    finally:
+        connection.close()
+
+
+def test_process_records_any_category_and_twopart_text(stats_db, monkeypatch):
+    plugin = JokeAPIPlugin()
+    plugin.enabled = True
+    seen = {}
+    joke = {
+        "id": 7,
+        "type": "twopart",
+        "setup": "Why did the chicken cross the road?",
+        "delivery": "To get to the other side.",
+        "category": "Pun",
+    }
+
+    def fake_get_joke(language, category):
+        seen["args"] = (language, category)
+        return joke
+
+    monkeypatch.setattr(plugin, "get_joke", fake_get_joke)
+    result = plugin.process(SimpleNamespace(message_text="j", from_call="K1XYZ"))
+    assert seen["args"] == ("en", "Any")
+    assert result == textwrap.wrap(
+        f"{joke['setup']} {joke['delivery']}", 67, break_long_words=False
+    )
+
+    rows = _stats_rows(stats_db)
+    assert len(rows) == 1
+    assert rows[0]["requested_category"] == "Any"
+    assert rows[0]["category"] == "Pun"
+    assert rows[0]["joke_type"] == "twopart"
+    assert rows[0]["joke_text"] == "\n".join(result)
+
+
+def test_process_records_dad_joke(stats_db, monkeypatch):
+    plugin = DadJokePlugin()
+    plugin.enabled = True
+    monkeypatch.setattr(
+        plugin,
+        "get_dad_joke",
+        lambda: {"joke": "I only know 25 letters of the alphabet."},
+    )
+    packet = SimpleNamespace(message_text="d", from_call="N0CALL")
+    result = plugin.process(packet)
+    assert result == ["I only know 25 letters of the alphabet."]
+
+    rows = _stats_rows(stats_db)
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["callsign"] == "N0CALL"
+    assert row["command"] == "dadjoke"
+    assert row["language"] is None
+    assert row["requested_category"] is None
+    assert row["category"] is None
+    assert row["joke_id"] is None
+    assert row["joke_type"] == "dadjoke"
+    assert row["joke_text"] == "I only know 25 letters of the alphabet."
+
+
+def test_process_does_not_record_non_joke_replies(stats_db, monkeypatch):
+    plugin = JokeAPIPlugin()
+    plugin.enabled = True
+    assert plugin.process(SimpleNamespace(message_text="j l=xx", from_call="A")) == (
+        "Invalid language. Use one of: de, en, es, fr, pt"
+    )
+    assert plugin.process(SimpleNamespace(message_text="j c=xx", from_call="A")) == (
+        "Invalid category. Use one of: any, misc, prog, dark, pun, sp"
+    )
+    monkeypatch.setattr(plugin, "get_joke", lambda language, category: None)
+    assert plugin.process(SimpleNamespace(message_text="j l=de c=dark")) == (
+        "No jokes available for language 'de' and category 'Dark'."
+    )
+
+    def raise_error(language, category):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(plugin, "get_joke", raise_error)
+    assert plugin.process(SimpleNamespace(message_text="j")) == "Error getting joke"
+    monkeypatch.setattr(
+        plugin, "get_joke", lambda language, category: {"type": "other"}
+    )
+    assert plugin.process(SimpleNamespace(message_text="j")) == "Unknown joke type"
+
+    dad = DadJokePlugin()
+    dad.enabled = True
+    monkeypatch.setattr(
+        dad,
+        "get_dad_joke",
+        lambda: (_ for _ in ()).throw(RuntimeError("boom")),
+    )
+    assert dad.process(SimpleNamespace(message_text="d")) == "Error getting dad joke"
+    monkeypatch.setattr(dad, "get_dad_joke", lambda: {"joke": ""})
+    assert dad.process(SimpleNamespace(message_text="d")) == ["No joke found."]
+
+    assert _stats_rows(stats_db) == []
+
+
+def test_stats_persist_across_plugin_restart(stats_db, monkeypatch):
+    for callsign in ("AAA", "BBB"):
+        plugin = JokeAPIPlugin()
+        plugin.enabled = True
+        monkeypatch.setattr(
+            plugin,
+            "get_joke",
+            lambda language, category: {
+                "id": 1,
+                "type": "single",
+                "joke": "hi",
+                "category": "Misc",
+            },
+        )
+        plugin.process(SimpleNamespace(message_text="j", from_call=callsign))
+
+    rows = _stats_rows(stats_db)
+    assert [row["callsign"] for row in rows] == ["AAA", "BBB"]
+    assert [row["joke_text"] for row in rows] == ["hi", "hi"]
+
+
+def test_empty_stats_path_disables_recording(stats_db, monkeypatch):
+    plugin_module.CONF.set_override("stats_db_path", "", group="aprsd_joke_plugin")
+    plugin = JokeAPIPlugin()
+    plugin.enabled = True
+    monkeypatch.setattr(
+        plugin,
+        "get_joke",
+        lambda language, category: {
+            "id": 1,
+            "type": "single",
+            "joke": "hi",
+            "category": "Misc",
+        },
+    )
+    assert plugin.process(SimpleNamespace(message_text="j", from_call="AAA")) == ["hi"]
+    assert not stats_db.exists()
+
+
+def test_stats_write_failure_logs_and_still_returns_joke(stats_db, monkeypatch, caplog):
+    plugin = JokeAPIPlugin()
+    plugin.enabled = True
+    monkeypatch.setattr(
+        plugin,
+        "get_joke",
+        lambda language, category: {
+            "id": 1,
+            "type": "single",
+            "joke": "hi",
+            "category": "Misc",
+        },
+    )
+    monkeypatch.setattr(
+        stats,
+        "record_joke_request",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            sqlite3.OperationalError("disk full")
+        ),
+    )
+    with caplog.at_level(logging.ERROR):
+        result = plugin.process(SimpleNamespace(message_text="j", from_call="AAA"))
+    assert result == ["hi"]
+    assert "Error recording joke request: disk full" in caplog.text
 
 
 def test_get_joke_returns_none_for_missing_data():

@@ -10,11 +10,41 @@ from aprsd.utils import trace
 from oslo_config import cfg
 
 import aprsd_joke_plugin
-from aprsd_joke_plugin import conf  # noqa
+from aprsd_joke_plugin import (
+    conf,  # noqa
+    stats,
+)
 
 CONF = cfg.CONF
 LOG = logging.getLogger("APRSD")
 DB_PATH = os.path.join(os.path.dirname(__file__), "data", "jokes.sqlite3")
+
+
+def _record_joke(
+    packet,
+    command,
+    *,
+    language,
+    requested_category,
+    category,
+    joke_id,
+    joke_type,
+    lines,
+):
+    try:
+        stats.record_joke_request(
+            CONF.aprsd_joke_plugin.stats_db_path,
+            callsign=getattr(packet, "from_call", None),
+            command=command,
+            language=language,
+            requested_category=requested_category,
+            category=category,
+            joke_id=joke_id,
+            joke_type=joke_type,
+            joke_text="\n".join(lines),
+        )
+    except Exception as e:
+        LOG.error(f"Error recording joke request: {e}")
 
 
 class JokeAPIPlugin(plugin.APRSDRegexCommandPluginBase):
@@ -199,14 +229,26 @@ class JokeAPIPlugin(plugin.APRSDRegexCommandPluginBase):
         if joke:
             LOG.info(f"Joke: {joke}")
             if joke["type"] == "single":
-                return textwrap.wrap(joke["joke"], 67, break_long_words=False)
+                lines = textwrap.wrap(joke["joke"], 67, break_long_words=False)
             elif joke["type"] == "twopart":
                 joined = f"{joke['setup']} {joke['delivery']}"
                 LOG.debug(f"Setup: {joke['setup']}")
                 LOG.debug(f"Delivery: {joke['delivery']}")
-                return textwrap.wrap(joined, 67, break_long_words=False)
+                lines = textwrap.wrap(joined, 67, break_long_words=False)
             else:
                 return "Unknown joke type"
+            if lines:
+                _record_joke(
+                    packet,
+                    self.command_name,
+                    language=language,
+                    requested_category=category,
+                    category=joke.get("category"),
+                    joke_id=joke.get("id"),
+                    joke_type=joke["type"],
+                    lines=lines,
+                )
+            return lines
 
         return f"No jokes available for language '{language}' and category '{category}'."
 
@@ -277,10 +319,24 @@ class DadJokePlugin(plugin.APRSDRegexCommandPluginBase):
         # Get the dad joke
         try:
             joke_data = self.get_dad_joke()
-            joke_text = joke_data.get("joke", "No joke found.")
+            joke_text = joke_data.get("joke")
+            if not joke_text:
+                return textwrap.wrap("No joke found.", 67, break_long_words=False)
             LOG.debug(f"Dad joke: {joke_text}")
             # Wrap the joke to fit APRS message limits (67 characters per line)
-            return textwrap.wrap(joke_text, 67, break_long_words=False)
+            lines = textwrap.wrap(joke_text, 67, break_long_words=False)
+            if lines:
+                _record_joke(
+                    packet,
+                    self.command_name,
+                    language=None,
+                    requested_category=None,
+                    category=None,
+                    joke_id=None,
+                    joke_type="dadjoke",
+                    lines=lines,
+                )
+            return lines
         except Exception as e:
             LOG.error(f"Error getting dad joke: {e}")
             return "Error getting dad joke"
