@@ -7,6 +7,7 @@ Welcome to APRSD Joke Plugin's documentation!
 
    readme
    installation
+   usage
    contributing
    authors
    history

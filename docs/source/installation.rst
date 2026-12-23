@@ -44,7 +44,25 @@ Once you have a copy of the source, you can install it with:
 
 .. code-block:: console
 
-    $ python setup.py install
+    $ pip install .
+
+
+What is installed
+-----------------
+
+Release 2.0 ships the bundled SQLite joke dataset inside the package at
+``aprsd_joke_plugin/data/jokes.sqlite3``. Also included are the data source
+notes (``aprsd_joke_plugin/data/SOURCES.md``), the per-source licence texts
+under ``aprsd_joke_plugin/data/licenses/``, ``LICENSE-JokeAPI-v2.txt``, and
+``BUILD_REPORT.md``.
+
+``JokeAPIPlugin`` reads this bundled dataset and needs no internet connection
+at runtime. The ``JokeAPIPlugin`` class name is kept for compatibility with
+existing APRSD configurations. The separate ``DadJokePlugin`` still calls
+``icanhazdadjoke.com`` and needs network access.
+
+See :doc:`usage` for commands and :doc:`readme` for the dataset overview and
+rebuild instructions.
 
 
 .. _Github repo: https://github.com/hemna/aprsd-joke-plugin
