@@ -201,14 +201,10 @@ class JokeAPIPlugin(plugin.APRSDRegexCommandPluginBase):
             if joke["type"] == "single":
                 return textwrap.wrap(joke["joke"], 67, break_long_words=False)
             elif joke["type"] == "twopart":
-                #
-                setup = textwrap.wrap(joke["setup"], 67, break_long_words=False)
-                delivery = textwrap.wrap(joke["delivery"], 67, break_long_words=False)
-                LOG.debug(f"Setup: {setup}")
-                LOG.debug(f"Delivery: {delivery}")
-                # combine the 2 lists into a single list
-                combined = setup + delivery
-                return combined
+                joined = f"{joke['setup']} {joke['delivery']}"
+                LOG.debug(f"Setup: {joke['setup']}")
+                LOG.debug(f"Delivery: {joke['delivery']}")
+                return textwrap.wrap(joined, 67, break_long_words=False)
             else:
                 return "Unknown joke type"
 
