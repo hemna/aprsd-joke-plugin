@@ -130,10 +130,11 @@ classifiers = [
 # Packages to include
 # Packages to include - use find: to auto-discover all packages and subpackages
 packages = {find = {}}
-package-data = {"aprsd_joke_plugin" = ["data/*.sqlite3", "data/*.md", "data/*.txt"]}
+package-data = {"aprsd_joke_plugin" = ["data/*.sqlite3", "data/*.md", "data/*.txt", "data/licenses/*.txt"]}
 
 [dependency-groups]
 dev = ["pytest"]
+build = ["pyarrow"]
 
 [build-system]
 requires = [

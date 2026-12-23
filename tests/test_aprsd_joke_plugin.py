@@ -214,7 +214,33 @@ def test_database_filters_and_shape(db):
         assert not parsed_flags.get("racist")
         assert not parsed_flags.get("sexist")
         assert not parsed_flags.get("explicit")
-        assert source == "jokeapi-v2"
+        assert source in {
+            "jokeapi-v2",
+            "official_joke_api",
+            "pyjokes",
+            "blagues_api",
+            "kivson_charadas",
+            "repositorios_charadas",
+            "piadas_ruins",
+            "jokes_spanish_tm",
+            "chistemalo",
+            "chistes_eugenio",
+            "witz_api",
+            "shuttie_dadjokes",
+            "one_liner_joke",
+            "geek_joke_api",
+            "norrisbot",
+            "yesinteractive_dadjokes",
+            "ultirequiem_joke_api",
+            "readme_jokes",
+            "indian_jokes_api",
+            "walks_into_a_bar",
+            "reddit_dadjokes",
+            "short_jokes",
+            "funny_data",
+            "one_million_reddit_jokes",
+            "rapidata_multilingual_jokes",
+        }
         assert joke_type in {"single", "twopart"}
         if joke_type == "single":
             assert joke
@@ -480,7 +506,9 @@ def test_build_dataset_filters_dedupes_and_writes_schema(tmp_path):
         ],
     }
     output = tmp_path / "nested" / "jokes.sqlite3"
-    count = build_dataset.build_database(output, _archive_bytes(jokes))
+    count = build_dataset.build_database(
+        output, _archive_bytes(jokes), sources=["jokeapi-v2"]
+    )
     assert count == 3
 
     connection = sqlite3.connect(output)
