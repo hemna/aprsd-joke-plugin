@@ -361,9 +361,26 @@ def test_process_formats_single_and_twopart(monkeypatch):
         },
     )
     result = plugin.process(packet)
-    assert result == textwrap.wrap(setup, 67, break_long_words=False) + textwrap.wrap(
-        delivery, 67, break_long_words=False
+    assert result == textwrap.wrap(f"{setup} {delivery}", 67, break_long_words=False)
+
+
+def test_process_twopart_joined_fits_two_messages(monkeypatch):
+    plugin = JokeAPIPlugin()
+    plugin.enabled = True
+    monkeypatch.setattr(
+        plugin,
+        "get_joke",
+        lambda language, category: {
+            "type": "twopart",
+            "setup": "A. Vegetarian. Claimed to be my. Girlfriend. Which is strange because",
+            "delivery": "I'd never seen herbivore",
+        },
     )
+    result = plugin.process(SimpleNamespace(message_text="j"))
+    assert result == [
+        "A. Vegetarian. Claimed to be my. Girlfriend. Which is strange",
+        "because I'd never seen herbivore",
+    ]
 
 
 def test_process_parses_arguments_and_validates(monkeypatch):
