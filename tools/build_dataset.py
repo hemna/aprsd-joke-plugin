@@ -283,7 +283,8 @@ SCREEN_PATTERNS = [
     r"\bnutte\w*\b",
     r"\btitten\w*\b",
     r"\bbr[üu]ste\w*\b",
-    r"\bm[öo]se\w*\b",
+    r"\bmöse(?:n)?\b",
+
     r"\bschwanz\b",
     r"\bhure\b",
     r"\bhuren\b",
@@ -419,7 +420,8 @@ SCREEN_PATTERNS = [
     r"\brabbis?\b",
     r"\bimams?\b",
     r"\bnuns?\b",
-    r"\bcur[ée]s?\b",
+    r"\bcurés?\b",
+
     r"\bcuras?\b",
     r"\bpr[êe]tres?\b",
     r"\bmonjas?\b",
@@ -447,8 +449,8 @@ SCREEN_PATTERNS = [
     r"\balem[ãa]e?s\b",
     r"\balem[aá]n\w*\b",
     r"\brussian\w*\b",
-    r"\brusse\w*\b",
-    r"\brusses\b",
+    r"\brusses?\b",
+
     r"\brus[oa]s?\b",
     r"\bitalian\w*\b",
     r"\bitalien\w*\b",
@@ -476,10 +478,11 @@ SCREEN_PATTERNS = [
     r"\bbander\b",
     r"\bchiasse\w*\b",
     r"\bétron\b",
-    r"\bgerber\b",
+    
     r"\bmeuf\w*\b",
     r"\barchi\s+con\b",
-    r"\bp[ée]d[ée]\w*\b",
+    r"\bpédés?\b",
+
     r"\bpartouze\w*\b",
     r"\bfellation\w*\b",
     r"\bgodemichet\w*\b",

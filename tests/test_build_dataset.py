@@ -51,6 +51,22 @@ def test_screen_rejects_flagged_and_keeps_clean_entries():
     assert build_dataset.screen_text(
         "Por que a professora entrou na sala usando óculos?"
     ) is None
+    for clean in (
+        "What is the cure for a gluten allergy? The anti-dough.",
+        "What did the roadkill say to the pedestrian? Carrion.",
+        "The trophy sat on a pedestal at the ceremony.",
+        "What happened when Moses went to Mount Olive? Popeye punched him.",
+        "What's the name of a man who rolls around in leaves? Russell.",
+        "A jar of Gerber baby food fell off the shelf.",
+    ):
+        assert build_dataset.screen_text(clean) is None, clean
+    for flagged in (
+        "Espèce de pédé.",
+        "Le curé est arrivé au village.",
+        "Deine Möse ist ein Geheimnis.",
+        "Un russe est entré dans le bar.",
+    ):
+        assert build_dataset.screen_text(flagged).startswith("content:"), flagged
     assert build_dataset.screen_text("This is a racist slur joke.") == "content:racist"
     assert build_dataset.screen_text("A sexual joke").startswith("content:")
     assert build_dataset.screen_text("I was jerking off peacefully.").startswith("content:")
