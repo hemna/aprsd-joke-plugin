@@ -1,6 +1,16 @@
 CHANGES
 ========
 
+2.0.1 (2026-12-23)
+------------------
+
+* Record sent joke requests in a local SQLite stats database, configurable with
+  the ``stats_db_path`` option (default ``~/.aprsd/joke_stats.sqlite3``; an
+  empty value disables recording).
+* Return two-part jokes as joined setup and delivery text wrapped for APRS
+  message limits.
+* Refresh the README and documentation for the bundled dataset and usage.
+
 2.0.0 (2026-12-23)
 ------------------
 

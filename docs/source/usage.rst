@@ -157,12 +157,26 @@ The plugin:
 4. Picks a random matching joke from the bundled SQLite database at
    ``aprsd_joke_plugin/data/jokes.sqlite3``
 5. Returns the joke formatted for APRS message limits (67 characters per line)
+6. Records the request in the local SQLite stats database when ``stats_db_path``
+   is set
 
 The 2.0 database is generated from a pinned JokeAPI-v2 base plus pinned
 permissive supplement sources, normalized and content-screened to remove
 racist, sexist, sexual, and explicit entries. It ships with the package; see
 ``aprsd_joke_plugin/data/SOURCES.md``, ``aprsd_joke_plugin/data/licenses/``,
 ``aprsd_joke_plugin/data/BUILD_REPORT.md``, and ``tools/build_dataset.py``.
+
+Request Statistics
+------------------
+
+Sent joke requests are recorded in a local SQLite database at
+``~/.aprsd/joke_stats.sqlite3`` by default. Configure the path in the plugin
+section; set it to an empty string to disable recording:
+
+.. code:: ini
+
+   [aprsd_joke_plugin]
+   stats_db_path = ~/.aprsd/joke_stats.sqlite3
 
 Dad Joke Plugin
 ---------------
