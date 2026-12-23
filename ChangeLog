@@ -1,0 +1,19 @@
+CHANGES
+=======
+
+2.0.0 (2026-12-23)
+------------------
+
+* Replace runtime ``v2.jokeapi.dev`` requests with a bundled SQLite joke
+  dataset shipped inside the plugin (53,452 jokes; no network access at runtime).
+* Add pinned permissive supplement sources for English, German, Spanish, French
+  and Portuguese, with per-source license attribution in
+  ``aprsd_joke_plugin/data/SOURCES.md`` and ``aprsd_joke_plugin/data/licenses/``.
+* Add content screening for racist, sexist, sexual, hateful and ambiguous
+  entries; rebuild the bundled database from screened sources and record the
+  per-source report in ``aprsd_joke_plugin/data/BUILD_REPORT.md``.
+* Add the ``tools/build_dataset.py`` builder (Tier 2 sources require
+  ``--include-large``) and unit tests for parsing, categories, screening,
+  deduplication, attribution and offline plugin behavior.
+* Keep the ``JokeAPIPlugin`` class name for configuration compatibility; the
+  separate ``DadJokePlugin`` still uses ``icanhazdadjoke.com``.
