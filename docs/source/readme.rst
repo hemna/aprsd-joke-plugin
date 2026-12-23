@@ -43,6 +43,7 @@ Features
 * Case-insensitive language and category parameters
 * Bundled data excludes racist, sexist, sexual, and explicit jokes
 * Keeps the ``JokeAPIPlugin`` class name for existing configurations
+* Records sent joke requests in a local SQLite stats database (optional)
 * Separate ``DadJokePlugin`` for dad jokes from ``icanhazdadjoke.com``
 
 
@@ -173,10 +174,12 @@ The plugin has an optional configuration section:
    [aprsd_joke_plugin]
    # Enable the plugin (default: False)
    enabled = True
+   # SQLite file for sent joke stats; empty string disables recording
+   # (default: ~/.aprsd/joke_stats.sqlite3)
+   stats_db_path = ~/.aprsd/joke_stats.sqlite3
 
-**Note:** The plugin will automatically enable itself if it's listed in ``enabled_plugins``,
-even if ``enabled = False`` in the plugin section. The ``enabled`` option in the plugin
-section is primarily for disabling the plugin without removing it from ``enabled_plugins``.
+**Note:** The plugin is active only when ``enabled = True`` and the plugin is listed in
+``enabled_plugins``.
 
 
 Usage
@@ -337,6 +340,8 @@ The plugin:
    3. Validates the language and category against allowed values
    4. Picks a random matching joke from the bundled SQLite database
    5. Returns the joke formatted for APRS message limits (67 characters per line)
+   6. Records the request in the local SQLite stats database when ``stats_db_path``
+      is set
 
 The bundled database is generated from JokeAPI-v2 plus pinned permissive
 supplement sources, screened to remove racist, sexist, sexual, and explicit
