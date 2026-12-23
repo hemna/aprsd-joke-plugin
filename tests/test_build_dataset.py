@@ -197,6 +197,18 @@ def test_screen_rejects_flagged_and_keeps_clean_entries():
         "Et qui sont ces sept salopes que tu classes devant moi ?",
         "What do you get when you cross a paedophile and a pirate?",
         "Anal intercourse is for assholes.",
+        "What did the black women get for getting an abortion? Fat cash from crime stoppers.",
+        "Why is there cotton in pill bottles? To remind black people that they were cotton pickers before drug dealers.",
+        "[NSFW]. Why do we call it anal bleaching.",
+        "What do you call a lesbian dinosaur Lick-a-lotta-puss",
+        "Two gays with hemorrhoids.",
+        "My wife keeps calling me a pedo That's a big word for a seven year old.",
+        "One million niggawatts!",
+        "Motherfucker is really a great guy.",
+        "That was total bullshit.",
+        "My new Mitsubitchy car.",
+        "What a dickhead.",
+        "Stop bitching about the weather.",
     ):
         assert build_dataset.screen_text(flagged).startswith("content:"), flagged
     assert build_dataset.screen_text("word " * 100) == "too-long"
