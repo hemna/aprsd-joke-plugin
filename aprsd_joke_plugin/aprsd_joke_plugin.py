@@ -158,7 +158,7 @@ class JokeAPIPlugin(plugin.APRSDRegexCommandPluginBase):
         cache[key] = ids
         return ids
 
-    def get_joke(self, language: str, category: str) -> dict:
+    def get_joke(self, language: str, category: str, callsign=None) -> dict:
         """Get a random matching joke from the bundled database."""
         if category == "Any":
             categories = [
@@ -172,6 +172,11 @@ class JokeAPIPlugin(plugin.APRSDRegexCommandPluginBase):
                 return None
             category = random.choice(categories)
         ids = self._get_joke_ids(language, category)
+        if callsign:
+            suppressed = stats.suppressed_joke_ids(
+                CONF.aprsd_joke_plugin.stats_db_path, callsign
+            )
+            ids = [joke_id for joke_id in ids if joke_id not in suppressed]
         if not ids:
             return None
         row = self._get_connection().execute(
@@ -221,7 +226,9 @@ class JokeAPIPlugin(plugin.APRSDRegexCommandPluginBase):
         # Get the joke
         joke = None
         try:
-            joke = self.get_joke(language, category)
+            joke = self.get_joke(
+                language, category, callsign=getattr(packet, "from_call", None)
+            )
         except Exception as e:
             LOG.error(f"Error getting joke: {e}")
             return "Error getting joke"
@@ -340,3 +347,51 @@ class DadJokePlugin(plugin.APRSDRegexCommandPluginBase):
         except Exception as e:
             LOG.error(f"Error getting dad joke: {e}")
             return "Error getting dad joke"
+
+
+class JokeFlagPlugin(plugin.APRSDRegexCommandPluginBase):
+    """Plugin that lets a callsign flag its most recent joke as inappropriate.
+
+    The flagged joke id is suppressed for that callsign only and is never sent
+    to it again.
+    """
+
+    version = aprsd_joke_plugin.__version__
+    command_regex = "^[fF]lag"
+    command_name = "flag"
+
+    enabled = False
+
+    def setup(self):
+        self.enabled = CONF.aprsd_joke_plugin.enabled
+
+    def create_threads(self):
+        if self.enabled:
+            return []
+
+    def help(self):
+        return [
+            f"{self.command_name.lower()}: Flag your most recent joke as inappropriate",
+            "Usage: flag",
+        ]
+
+    @trace.trace
+    def process(self, packet: packets.core.Packet):
+        if not self.enabled:
+            LOG.info("JokeFlagPlugin is not enabled")
+            return
+
+        callsign = getattr(packet, "from_call", None)
+        try:
+            joke_id = stats.flag_latest_joke(
+                CONF.aprsd_joke_plugin.stats_db_path, callsign
+            )
+        except (sqlite3.Error, OSError) as e:
+            LOG.error(f"Error flagging joke: {e}")
+            return "Error flagging joke"
+        if joke_id is None:
+            return "No recent joke to flag."
+        return (
+            f"Flagged joke {joke_id} as inappropriate; "
+            "it will not be sent to you again."
+        )
