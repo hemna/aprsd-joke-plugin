@@ -170,18 +170,34 @@ class JokeAPIPlugin(plugin.APRSDRegexCommandPluginBase):
             ]
             if not categories:
                 return None
-            category = random.choice(categories)
-        ids = self._get_joke_ids(language, category)
+        else:
+            categories = [category]
+        suppressed = set()
         if callsign:
-            suppressed = stats.suppressed_joke_ids(
-                CONF.aprsd_joke_plugin.stats_db_path, callsign
-            )
+            try:
+                suppressed = stats.suppressed_joke_ids(
+                    CONF.aprsd_joke_plugin.stats_db_path, callsign
+                )
+            except (sqlite3.Error, OSError) as e:
+                LOG.error(f"Error reading joke suppressions: {e}")
+        available = {}
+        for candidate_category in categories:
+            ids = self._get_joke_ids(language, candidate_category)
             ids = [joke_id for joke_id in ids if joke_id not in suppressed]
-        if not ids:
+            if ids:
+                available[candidate_category] = ids
+        if not available:
             return None
-        row = self._get_connection().execute(
-            "SELECT * FROM jokes WHERE id = ?", (random.choice(ids),)
-        ).fetchone()
+        if category == "Any":
+            category = random.choice(list(available))
+        row = (
+            self._get_connection()
+            .execute(
+                "SELECT * FROM jokes WHERE id = ?",
+                (random.choice(available[category]),),
+            )
+            .fetchone()
+        )
         return dict(row) if row else None
 
     @trace.trace

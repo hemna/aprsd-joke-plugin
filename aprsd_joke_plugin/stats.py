@@ -88,11 +88,11 @@ def flag_latest_joke(db_path, callsign):
     try:
         row = connection.execute(
             "SELECT joke_id FROM joke_requests "
-            "WHERE callsign = ? AND joke_id IS NOT NULL "
+            "WHERE callsign = ? "
             "ORDER BY requested_at DESC, id DESC LIMIT 1",
             (callsign,),
         ).fetchone()
-        if row is None:
+        if row is None or row[0] is None:
             return None
         joke_id = row[0]
         connection.execute(

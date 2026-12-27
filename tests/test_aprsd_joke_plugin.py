@@ -924,6 +924,31 @@ def test_flag_no_recent_joke_leaves_state_unchanged(stats_db):
     assert stats.suppressed_joke_ids(str(stats_db), "OTHER") == set()
 
 
+def test_flag_after_dad_joke_reports_no_recent_database_joke(stats_db):
+    flag = JokeFlagPlugin()
+    flag.enabled = True
+    stats.record_joke_request(
+        str(stats_db),
+        callsign="AAA",
+        command="joke",
+        joke_id=7,
+        joke_type="single",
+        joke_text="x",
+    )
+    stats.record_joke_request(
+        str(stats_db),
+        callsign="AAA",
+        command="dadjoke",
+        joke_id=None,
+        joke_type="dadjoke",
+        joke_text="y",
+    )
+    assert flag.process(SimpleNamespace(message_text="flag", from_call="AAA")) == (
+        "No recent joke to flag."
+    )
+    assert stats.suppressed_joke_ids(str(stats_db), "AAA") == set()
+
+
 def test_flag_error_returns_message(stats_db, monkeypatch, caplog):
     flag = JokeFlagPlugin()
     flag.enabled = True
@@ -970,6 +995,47 @@ def test_get_joke_skips_suppressed_ids_per_callsign(stats_db, db, monkeypatch):
     seen.clear()
     plugin.get_joke("en", "Programming", callsign="BBB")
     assert joke_id in seen[-1]
+
+
+def test_get_joke_any_skips_fully_suppressed_category(stats_db, db):
+    spooky_ids = [
+        row[0]
+        for row in db.execute(
+            "SELECT id FROM jokes WHERE language = 'en' AND category = 'Spooky'"
+        )
+    ]
+    assert spooky_ids
+    for joke_id in spooky_ids:
+        stats.record_joke_request(
+            str(stats_db),
+            callsign="AAA",
+            command="joke",
+            joke_id=joke_id,
+            joke_type="single",
+            joke_text="x",
+        )
+        assert stats.flag_latest_joke(str(stats_db), "AAA") == joke_id
+    plugin = JokeAPIPlugin()
+    selected = plugin.get_joke("en", "Any", callsign="AAA")
+    assert selected is not None
+    assert selected["category"] != "Spooky"
+
+
+def test_get_joke_survives_corrupt_stats_database(tmp_path, caplog):
+    bad = tmp_path / "bad.sqlite3"
+    bad.write_text("not a sqlite database")
+    plugin_module.CONF.set_override(
+        "stats_db_path", str(bad), group="aprsd_joke_plugin"
+    )
+    plugin = JokeAPIPlugin()
+    plugin.enabled = True
+    with caplog.at_level(logging.ERROR):
+        result = plugin.process(
+            SimpleNamespace(message_text="j c=prog", from_call="AAA")
+        )
+    assert isinstance(result, list)
+    assert result
+    assert "Error reading joke suppressions" in caplog.text
 
 
 def test_flag_does_not_modify_shared_jokes_database(stats_db, db):

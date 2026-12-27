@@ -331,6 +331,21 @@ Send a message starting with ``d`` or ``D`` to get a random dad joke from
 ``icanhazdadjoke.com``. This plugin needs network access; ``JokeAPIPlugin`` does
 not.
 
+Flag Joke Plugin
+----------------
+
+``JokeFlagPlugin`` lets a callsign flag its most recent database joke as
+inappropriate. Enable it in ``enabled_plugins``:
+
+.. code:: ini
+
+   [DEFAULT]
+   enabled_plugins = aprsd_joke_plugin.aprsd_joke_plugin.JokeFlagPlugin
+
+Send a message starting with ``flag`` to suppress that joke id for that
+callsign only. Other callsigns are unaffected and the bundled jokes database is
+never modified.
+
 How It Works
 ------------
 
