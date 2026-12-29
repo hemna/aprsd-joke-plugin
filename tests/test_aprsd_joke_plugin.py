@@ -1061,3 +1061,47 @@ def test_flag_does_not_modify_shared_jokes_database(stats_db, db):
     after = hashlib.sha256(Path(plugin_module.DB_PATH).read_bytes()).hexdigest()
     assert after == before
     assert db.execute("SELECT id FROM jokes WHERE id = ?", (joke_id,)).fetchone()
+
+
+def test_flag_helpers_guard_empty_path_and_callsign(stats_db, tmp_path):
+    assert stats.flag_latest_joke("", "AAA") is None
+    assert stats.flag_latest_joke(str(stats_db), "") is None
+    assert stats.suppressed_joke_ids("", "AAA") == set()
+    assert stats.suppressed_joke_ids(str(stats_db), "") == set()
+    assert stats.suppressed_joke_ids(str(tmp_path / "missing.sqlite3"), "AAA") == set()
+
+
+def test_record_joke_request_accepts_bare_filename(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    stats.record_joke_request(
+        "stats.db",
+        callsign="AAA",
+        command="joke",
+        joke_id=1,
+        joke_type="single",
+        joke_text="x",
+    )
+    assert Path("stats.db").exists()
+
+
+def test_flag_plugin_setup_enable_threads_and_help():
+    plugin_module.CONF.set_override(
+        "enabled", True, group="aprsd_joke_plugin"
+    )
+    try:
+        flag = JokeFlagPlugin()
+        flag.setup()
+        assert flag.enabled is True
+        assert flag.create_threads() == []
+    finally:
+        plugin_module.CONF.clear_override("enabled", group="aprsd_joke_plugin")
+    assert flag.help() == [
+        "flag: Flag your most recent joke as inappropriate",
+        "Usage: flag",
+    ]
+
+
+def test_flag_plugin_disabled_returns_no_reply():
+    flag = JokeFlagPlugin()
+    assert flag.process(SimpleNamespace(message_text="flag", from_call="AAA")) is None
+    assert flag.create_threads() is None
